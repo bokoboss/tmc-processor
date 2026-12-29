@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -152,26 +153,32 @@ def verify_template_integrity(
         return TemplateIntegrityResult(tuple(errors), tuple(warnings))
 
     try:
-        workbook = load_workbook(template, data_only=False)
-    except Exception as exc:  # pragma: no cover - defensive around malformed binary workbooks
+        with closing(load_workbook(template, read_only=True, data_only=False)) as workbook:
+            required_sheets = mapping.get("workbook_structure", {}).get("sheets") or [mapping.get("template_sheet", "Summary")]
+            missing_sheets = [sheet for sheet in required_sheets if sheet not in workbook.sheetnames]
+            if missing_sheets:
+                errors.append(f"Template workbook is missing required sheets: {', '.join(missing_sheets)}.")
+
+            template_sheet = mapping.get("template_sheet", required_sheets[0] if required_sheets else "Summary")
+            if template_sheet not in workbook.sheetnames:
+                return TemplateIntegrityResult(tuple(errors), tuple(warnings))
+
+            # Read the template once. In read-only mode invalid cell data can fail during iteration.
+            values = {
+                cell.coordinate: cell.value
+                for row in workbook[template_sheet]
+                for cell in row
+                if cell.value is not None
+            }
+    except Exception as exc:
         errors.append(f"Template workbook cannot be opened by openpyxl: {exc}")
         return TemplateIntegrityResult(tuple(errors), tuple(warnings))
 
-    required_sheets = mapping.get("workbook_structure", {}).get("sheets") or [mapping.get("template_sheet", "Summary")]
-    missing_sheets = [sheet for sheet in required_sheets if sheet not in workbook.sheetnames]
-    if missing_sheets:
-        errors.append(f"Template workbook is missing required sheets: {', '.join(missing_sheets)}.")
-
-    template_sheet = mapping.get("template_sheet", required_sheets[0] if required_sheets else "Summary")
-    if template_sheet not in workbook.sheetnames:
-        return TemplateIntegrityResult(tuple(errors), tuple(warnings))
-
-    worksheet = workbook[template_sheet]
     header_row = int(mapping.get("hourly_movement_table", {}).get("header_row", 0) or 0)
     for code, column in mapping.get("hourly_movement_table", {}).get("columns", {}).items():
         if code in {"time", "Total"} or not header_row:
             continue
-        value = worksheet[f"{column}{header_row}"].value
+        value = values.get(f"{column}{header_row}".replace("$", "").upper())
         if value != code:
             errors.append(f"Hourly movement header {column}{header_row} expected {code!r}, found {value!r}.")
 
@@ -179,7 +186,9 @@ def verify_template_integrity(
         if not isinstance(info, dict):
             continue
         header_cell = info.get("header_cell")
-        if header_cell and worksheet[str(header_cell)].value != code:
-            errors.append(f"Diagram movement header {header_cell} expected {code!r}, found {worksheet[str(header_cell)].value!r}.")
+        if header_cell:
+            value = values.get(str(header_cell).replace("$", "").upper())
+            if value != code:
+                errors.append(f"Diagram movement header {header_cell} expected {code!r}, found {value!r}.")
 
     return TemplateIntegrityResult(tuple(errors), tuple(warnings))

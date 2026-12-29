@@ -7,6 +7,7 @@ from openpyxl import load_workbook
 import pandas as pd
 
 import app
+from template_workbooks import export_legacy_template
 from tmc_processor.exporter import export_workbook
 from tmc_processor.peaks import (
     PEAK_SELECTION_AUTO,
@@ -95,7 +96,7 @@ def _export_template_layout(setup: dict[str, object]):
     result = _processed()
     return load_workbook(
         BytesIO(
-            export_workbook(
+            export_legacy_template(
                 setup,
                 _mapping(),
                 result.normalized,

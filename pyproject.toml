@@ -28,4 +28,6 @@ include = ["tmc_processor*"]
 tmc_processor = ["fonts/Sarabun-Regular.ttf", "fonts/Sarabun-Bold.ttf", "fonts/OFL.txt"]
 
 [tool.pytest.ini_options]
+# Local qualification snapshots under outputs/ can contain earlier copies of the suite.
+testpaths = ["tests"]
 filterwarnings = ["error:Glyph .*THAI CHARACTER .*missing from font:UserWarning"]

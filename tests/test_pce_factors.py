@@ -6,6 +6,7 @@ from io import BytesIO
 from openpyxl import load_workbook
 import pandas as pd
 
+from template_workbooks import export_legacy_template
 from tmc_processor.constants import DEFAULT_PCE_FACTORS
 from tmc_processor.diagram import movement_diagram_values
 from tmc_processor.exporter import export_workbook
@@ -222,7 +223,7 @@ def test_export_workbook_includes_export_metadata() -> None:
 
 def test_template_layout_export_includes_export_metadata() -> None:
     result = _process(pce_factors={"MC": 0.75})
-    workbook_bytes = export_workbook(
+    workbook_bytes = export_legacy_template(
         {"project_name": "Template metadata export", "survey_point": "Template Point"},
         _mapping(),
         result.normalized,

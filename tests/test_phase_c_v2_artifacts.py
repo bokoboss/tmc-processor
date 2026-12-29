@@ -55,18 +55,17 @@ def test_v2_mapping_preset_remains_loadable_by_current_safe_loader() -> None:
 
 
 def test_v2_mapping_excel_keeps_compatible_mapping_sheet_and_metadata() -> None:
-    workbook = pd.ExcelFile(V2_MAPPING_XLSX_PATH)
+    with pd.ExcelFile(V2_MAPPING_XLSX_PATH) as workbook:
+        assert workbook.sheet_names == ["Mapping", "Metadata", "Movement_Code_Reference"]
+        raw_mapping = pd.read_excel(workbook, sheet_name="Mapping")
+        metadata = pd.read_excel(workbook, sheet_name="Metadata", header=None, index_col=0)[1].to_dict()
 
-    assert workbook.sheet_names == ["Mapping", "Metadata", "Movement_Code_Reference"]
-
-    raw_mapping = pd.read_excel(workbook, sheet_name="Mapping")
     assert {"output_movement_code", "approach_direction", "movement_type"}.issubset(raw_mapping.columns)
     assert raw_mapping["output_movement_code"].tolist() == ["NT", "NT", "WT", "ET"]
 
     cleaned = read_mapping_excel(V2_MAPPING_XLSX_PATH)
     assert cleaned["movement_code"].tolist() == ["NT", "NT", "WT", "ET"]
 
-    metadata = pd.read_excel(workbook, sheet_name="Metadata", header=None, index_col=0)[1].to_dict()
     assert metadata["movement_code_scheme"] == MOVEMENT_SCHEME_V2
 
 

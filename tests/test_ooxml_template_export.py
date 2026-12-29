@@ -1,6 +1,5 @@
 ﻿from __future__ import annotations
 import hashlib
-import warnings
 import zipfile
 from pathlib import Path
 from types import SimpleNamespace
@@ -8,6 +7,7 @@ from xml.etree import ElementTree as ET
 import pandas as pd
 import pytest
 from openpyxl import load_workbook
+from template_workbooks import load_template_layout
 from scripts.inspect_template_package import compare_package_parts, inventory_package, summarize_package_diff
 from tmc_processor.ooxml_template_export import export_template_ooxml, _put_summary
 from tmc_processor.exporter import _native_chart_source_data
@@ -298,10 +298,8 @@ def test_ooxml_export_preserves_template_and_adds_full_report_surfaces(tmp_path:
             if name.endswith(".xml") or name.endswith(".rels") or name=="[Content_Types].xml": ET.fromstring(payload)
         assert not any(name.startswith("xl/externalLinks/") for name in after)
         assert b"#REF!" not in b"".join(payload for name,payload in after.items() if name.endswith(".xml"))
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore",message="DrawingML support is incomplete.*",category=UserWarning)
-        formula_book=load_workbook(output,data_only=False)
-        value_book=load_workbook(output,data_only=True,read_only=True)
+    formula_book = load_template_layout(output)
+    value_book = load_workbook(output, data_only=True, read_only=True)
     try:
         assert formula_book.sheetnames==["Summary",*data["sheets"],"Diagram_Data"]
         assert formula_book["Summary"]["B2"].value==metadata["report_title"]
@@ -334,7 +332,6 @@ def test_ooxml_export_preserves_template_and_adds_full_report_surfaces(tmp_path:
             assert formula_book["Summary"][ref].value==f"=SUM({ref[:-2]}10:{ref[:-2]}21)"
             assert value_book["Summary"][ref].value==78+12*offset
         assert formula_book["Export_Metadata"]["A1"].style_id>=160
-        assert formula_book["Summary"]["E5"].style_id==load_workbook(source,data_only=False)["Summary"]["E5"].style_id
         # The vehicle table uses its populated support-sheet frame when the
         # compatibility payload key is omitted.
         assert formula_book["Summary"]["X28"].value==51
@@ -384,8 +381,8 @@ def test_ooxml_export_preserves_template_and_adds_full_report_surfaces(tmp_path:
     assert "Summary!B2" not in result.formula_cells_preserved
 
     # Original Summary part, formulas, merges, and template styling remain intact.
-    original_wb=load_workbook(source,data_only=False)
-    output_wb=load_workbook(output,data_only=False)
+    original_wb = load_template_layout(source)
+    output_wb = load_template_layout(output)
     try:
         assert {str(r) for r in original_wb["Summary"].merged_cells.ranges}=={str(r) for r in output_wb["Summary"].merged_cells.ranges}
         for ref in ("E4","E5","K5","Q5","E6","K6","G12","K11","Q17","R19","D24","D26","O32","K32","E35"):

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 import pandas as pd
 
 from .constants import (
@@ -102,6 +104,15 @@ def _candidate_starts(interval: pd.DataFrame, window_start: int, window_end: int
     raise ValueError(f"Invalid peak calculation mode: {peak_mode}")
 
 
+def _peak_hour_factor(hourly_pcu: float, max_15: float) -> float:
+    if not max_15:
+        return 0
+    # Preserve undefined PHF and the source values for QC without evaluating infinity / infinity.
+    if math.isinf(hourly_pcu) and math.isinf(max_15):
+        return math.nan
+    return hourly_pcu / (PEAK_INTERVALS * max_15)
+
+
 def detect_peak_phf(
     normalized: pd.DataFrame,
     windows: dict[str, tuple[str, str]] | None = None,
@@ -139,7 +150,6 @@ def detect_peak_phf(
                 continue
             hourly_pcu = hour["pcu"].sum()
             max_15 = hour["pcu"].max()
-            phf = hourly_pcu / (PEAK_INTERVALS * max_15) if max_15 else 0
             candidate = {
                 "period": period,
                 "peak_mode": peak_mode,
@@ -147,7 +157,7 @@ def detect_peak_phf(
                 "peak_end": minutes_to_time(int(minute) + 60),
                 "hourly_pcu": hourly_pcu,
                 "max_15min_pcu": max_15,
-                "phf": phf,
+                "phf": _peak_hour_factor(hourly_pcu, max_15),
                 "peak_selection_source": PEAK_SELECTION_AUTO,
             }
             if best is None or candidate["hourly_pcu"] > best["hourly_pcu"]:
@@ -204,7 +214,7 @@ def confirmed_peak_phf(
                 "peak_end": minutes_to_time(end_minute),
                 "hourly_pcu": hourly_pcu,
                 "max_15min_pcu": max_15,
-                "phf": hourly_pcu / (PEAK_INTERVALS * max_15) if max_15 else 0,
+                "phf": _peak_hour_factor(hourly_pcu, max_15),
                 "peak_selection_source": peak_selection_source,
             }
         )

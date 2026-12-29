@@ -34,8 +34,8 @@ def _round_once(value):
 
 def _assert_totals(result, expected_total, expected_am, expected_pm):
     payload = export_v2_generated_workbook(result, setup=_confirmed_setup())
-    cached = load_workbook(BytesIO(payload), data_only=True)
-    formulas = load_workbook(BytesIO(payload), data_only=False)
+    cached = load_workbook(BytesIO(payload), read_only=True, data_only=True)
+    formulas = load_workbook(BytesIO(payload), read_only=True, data_only=False)
     export_metadata = {
         row[0]: row[1]
         for row in formulas["Export_Metadata"].iter_rows(min_row=2, values_only=True)
