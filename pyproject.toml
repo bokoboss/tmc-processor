@@ -23,3 +23,9 @@ excel-com = [
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["tmc_processor*"]
+
+[tool.setuptools.package-data]
+tmc_processor = ["fonts/Sarabun-Regular.ttf", "fonts/Sarabun-Bold.ttf", "fonts/OFL.txt"]
+
+[tool.pytest.ini_options]
+filterwarnings = ["error:Glyph .*THAI CHARACTER .*missing from font:UserWarning"]

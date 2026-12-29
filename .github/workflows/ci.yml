@@ -88,7 +88,17 @@ jobs:
         run: python -m pip install pytest
 
       - name: Run tests
+        env:
+          TMC_CHART_PREVIEW_DIR: ${{ runner.temp }}/tmc-chart-previews
         run: python -m pytest
+
+      - name: Save Linux chart previews from the synthetic Single and Batch tests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-demo-charts
+          path: ${{ runner.temp }}/tmc-chart-previews/*.png
+          if-no-files-found: error
+          retention-days: 7
 
       - name: Smoke test headless Streamlit startup
         run: python scripts/smoke_streamlit.py

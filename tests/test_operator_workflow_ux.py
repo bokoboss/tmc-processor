@@ -2,11 +2,13 @@
 
 from datetime import time
 from io import BytesIO
+import os
 from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
 from openpyxl import load_workbook
+from PIL import Image
 from streamlit.testing.v1 import AppTest
 
 from tmc_processor.excel_com_export import ExcelComStatus
@@ -246,6 +248,21 @@ def _check_report(content: bytes, am: str, pm: str, preset: str) -> None:
         book.close()
 
 
+def _check_report_charts(charts, *, sample, preset):
+    # Only the public demo reports in these tests can supply CI previews.
+    preview_dir = os.environ.get("TMC_CHART_PREVIEW_DIR")
+    scheme = "v1" if preset == PRESET else "v2"
+    for name in ("hourly_pcu", "vehicle_composition"):
+        with Image.open(BytesIO(charts[name])) as image:
+            assert image.format == "PNG"
+            low, high = image.convert("L").getextrema()
+            assert low < 128 < high  # Visible content on white.
+        if preview_dir:
+            path = Path(preview_dir) / f"{sample}-{scheme}-{name}.png"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(charts[name])
+
+
 @pytest.mark.parametrize("preset", [PRESET, V2_PRESET], ids=["v1", "v2"])
 def test_single_download_uses_confirmed_values_until_explicit_reconfirmation(preset):
     at = _review(preset=preset)
@@ -258,7 +275,9 @@ def test_single_download_uses_confirmed_values_until_explicit_reconfirmation(pre
     _stage(at, "Export")
     next(b for b in at.button if b.label == "สร้างรายงาน Excel").click().run()
     assert not at.exception and not at.error
-    _check_report(at.session_state["tmc_output"]["workbook_bytes"], "09:00-10:00", "17:00-18:00", preset)
+    output = at.session_state["tmc_output"]
+    _check_report_charts(output["chart_pngs"], sample="single", preset=preset)
+    _check_report(output["workbook_bytes"], "09:00-10:00", "17:00-18:00", preset)
     _stage(at, "Review")
     at.selectbox(key="am_peak_period_select").select("10:00-11:00").run()
     _click(at, "confirm_single_peak_review")
@@ -281,6 +300,13 @@ def test_batch_zip_contains_two_distinct_reviewed_reports(preset):
         assert "batch_summary.xlsx" in package.namelist()
         reports = sorted(path for path in package.namelist() if path.endswith("_report.xlsx"))
         assert len(reports) == 2
+        for day, report in enumerate(reports, start=1):
+            folder = report.rsplit("/", 1)[0]
+            charts = {
+                name: package.read(f"{folder}/charts/{name}.png")
+                for name in ("hourly_pcu", "vehicle_composition")
+            }
+            _check_report_charts(charts, sample=f"batch-day{day}", preset=preset)
         _check_report(package.read(reports[0]), "09:00-10:00", "17:00-18:00", preset)
         _check_report(package.read(reports[1]), "10:00-11:00", "16:00-17:00", preset)
 

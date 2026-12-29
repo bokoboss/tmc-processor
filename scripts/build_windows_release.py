@@ -18,12 +18,20 @@ except ModuleNotFoundError:  # Python 3.10, already a project dependency
 
 
 ROOT = Path(__file__).resolve().parents[1]
+# Pin the two unmodified binaries from google/fonts, ofl/sarabun. The regular
+# face contains glyph outlines that happen to match the UNC path pattern.
+FONT_SHA256 = {
+    "src/tmc_processor/fonts/Sarabun-Regular.ttf": "226d4f368fbc0457990ddef2692679badfd2c1a4e89e5ac4d43c10ba7743b2f1",
+    "src/tmc_processor/fonts/Sarabun-Bold.ttf": "d38308ca27d067b9a1b79006337c1f9a66c29aa016d96a9d88d3801da7fa83b9",
+}
 # Editable installation needs metadata plus source. Both template/map pairs are
 # referenced by report_template.py. Only the public theme config is included.
 RUNTIME_FILES = (
     "LICENSE", "USER_GUIDE.md", "app.py", "pyproject.toml",
     "start_tmc_processor.bat", ".streamlit/config.toml",
     "assets/support_qr.png",
+    *FONT_SHA256,
+    "src/tmc_processor/fonts/OFL.txt",
     "templates/four_leg_tmc_report_template.xlsx",
     "templates/four_leg_tmc_report_template_map.json",
     "templates/four_leg_tmc_report_template_approach_v2.xlsx",
@@ -89,6 +97,10 @@ def validate_path(name: str, *, demo: bool = False) -> None:
 
 
 def validate_content(name: str, data: bytes) -> None:
+    if name in FONT_SHA256:
+        if hashlib.sha256(data).hexdigest() != FONT_SHA256[name]:
+            raise ValueError(f"Unexpected font content in {name}")
+        return
     # Inspect embedded OOXML parts as well as ordinary text. A workbook ZIP is
     # not opaque: external relationships can otherwise conceal local paths.
     parts = [(name, data)]
