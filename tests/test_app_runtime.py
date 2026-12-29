@@ -1,4 +1,4 @@
-"""Issue #38: module facade isolation and Streamlit execution regressions."""
+"""Streamlit deployment, module facade isolation and execution regressions."""
 
 from __future__ import annotations
 
@@ -12,6 +12,17 @@ from tmc_processor.ui import app_shell
 
 
 ENTRYPOINT = Path(__file__).resolve().parents[1] / "app.py"
+
+
+def test_community_cloud_uses_the_requirements_tested_in_ci():
+    # app.py is at the repository root. Cloud checks these before requirements.txt.
+    root = ENTRYPOINT.parent
+    for name in ("uv.lock", "Pipfile", "environment.yml"):
+        assert not (root / name).is_file(), f"{name} takes precedence over requirements.txt on Community Cloud"
+
+    # Keep the dependency list in pyproject.toml and install the src-layout package.
+    lines = (root / "requirements.txt").read_text(encoding="utf-8").splitlines()
+    assert [line.strip() for line in lines if line.strip() and not line.lstrip().startswith("#")] == ["-e ."]
 
 
 @pytest.fixture
@@ -117,16 +128,20 @@ def test_main_executes_run_then_stop_three_times_without_installing_facade(monke
 
 def test_apptest_fresh_loads_and_reruns_preserve_module_classes(monkeypatch):
     from streamlit.testing.v1 import AppTest
-    from tmc_processor.excel_com_export import ExcelComStatus
 
     # AppTest replaces __main__ in the process; restore it after this test.
     monkeypatch.setitem(sys.modules, "__main__", sys.modules["__main__"])
-    monkeypatch.setattr(
-        app_shell,
-        "_probe_excel_com_for_ui",
-        lambda force=False: ExcelComStatus(available=False, reason="Cloud runtime test", detail="", version=""),
-    )
+    # Avoid launching desktop Excel on Windows. Exercise the real probe on Linux.
+    if sys.platform == "win32":
+        from tmc_processor.excel_com_export import ExcelComStatus
+
+        monkeypatch.setattr(
+            app_shell,
+            "_probe_excel_com_for_ui",
+            lambda force=False: ExcelComStatus(available=False, reason="Cloud runtime test"),
+        )
     shell_class = type(app_shell)
+    assert shell_class is types.ModuleType
     try:
         for _ in range(3):
             at = AppTest.from_file(str(ENTRYPOINT), default_timeout=60)
@@ -134,6 +149,9 @@ def test_apptest_fresh_loads_and_reruns_preserve_module_classes(monkeypatch):
                 at.run()
                 assert not at.exception, [error.message for error in at.exception]
                 assert at.file_uploader
+                if sys.platform != "win32":
+                    status = at.session_state["tmc_excel_com_status"]
+                    assert not status.available and status.reason == "NOT_WINDOWS"
                 assert type(sys.modules["__main__"]) is types.ModuleType
                 assert type(app_shell) is shell_class
     finally:
