@@ -14,12 +14,8 @@ def render_qc_summary(counts: Mapping[str, int], *, label: str = "QC status") ->
     errors = int(counts.get("error", 0))
     warnings = int(counts.get("warning", 0))
     info = int(counts.get("info", 0))
-    if errors:
-        status, tone = "Errors found", "red"
-    elif warnings or info:
-        status, tone = f"{warnings} warnings / {info} info", "amber"
-    else:
-        status, tone = "No QC issues", "green"
+    status = f"ผิดพลาด {errors} · เตือน {warnings} · ข้อมูล {info}"
+    tone = "red" if errors else "amber" if warnings else "green"
     st.markdown(
         f'<div class="tmc-status-card tmc-status-{tone}">'
         f'<div class="tmc-status-label">{label}</div>'

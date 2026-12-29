@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from tmc_processor.time_utils import hourly_interval_label_parts
+from tmc_processor.ui.components.peak import check_search_windows, render_peak_selectors, render_search_windows
 
 from tmc_processor.ui.workflow_context import WorkflowContext
 from tmc_processor.ui.components.export import (
@@ -22,29 +22,21 @@ def render_batch_data(*, context: WorkflowContext) -> None:
     """Render the Batch Data stage."""
     Path = context.operations.Path
     _mark_batch_export_stale_now = context.operations._mark_batch_export_stale_now
-    _render_action_hint = context.operations._render_action_hint
     _render_alert = context.operations._render_alert
     _render_empty_state = context.operations._render_empty_state
-    _render_metric_strip = context.operations._render_metric_strip
-    _render_readiness_checklist = context.operations._render_readiness_checklist
     _render_section_header = context.operations._render_section_header
     _sync_batch_analysis_metadata_from_state = context.operations._sync_batch_analysis_metadata_from_state
     _sync_batch_workflow_from_state = context.operations._sync_batch_workflow_from_state
-    batch_analysis = context.batch_analysis
     batch_export_mode = context.batch_export_mode
-    batch_left = context.batch_left
     batch_mapping_scheme = context.batch_mapping_scheme
     batch_metadata_rows = context.batch_metadata_rows
-    batch_right = context.batch_right
     batch_stale = context.batch_stale
     batch_uploads = context.batch_uploads
     cleaned_metadata = context.cleaned_metadata
     direction_cols = context.direction_cols
     edited_metadata = context.edited_metadata
     loaded_batch_preset = context.loaded_batch_preset
-    mapping_ready = context.mapping_ready
     metadata_version = context.metadata_version
-    pce_ready = context.pce_ready
     pd = context.operations.pd
     road_cols = context.road_cols
     row = context.row
@@ -55,87 +47,73 @@ def render_batch_data(*, context: WorkflowContext) -> None:
     if batch_stale:
         _render_alert("ข้อมูล Batch มีการเปลี่ยนแปลง กรุณาวิเคราะห์ Batch ใหม่", "warning")
 
-    batch_left, batch_right = st.columns([1.1, 1])
-    with batch_left:
-        with st.container(border=True):
-            _render_section_header("ข้อมูลโครงการ Batch", "ข้อมูลร่วมสำหรับไฟล์สำรวจทั้งหมด")
-            setup_cols = st.columns(3)
-            setup_cols[0].text_input("ชื่อจุดนับ / TMC title", key="tmc_title_input")
-            setup_cols[1].text_input("จุดสำรวจ", key="survey_point_input")
-            setup_cols[2].text_input("ช่วงเวลาสำรวจ", key="survey_period_input")
+    with st.container(border=True):
+        _render_section_header("ข้อมูลโครงการ Batch", "ข้อมูลร่วมสำหรับไฟล์สำรวจทั้งหมด")
+        setup_cols = st.columns(3)
+        setup_cols[0].text_input("ชื่อจุดนับ / TMC title", key="tmc_title_input")
+        setup_cols[1].text_input("จุดสำรวจ", key="survey_point_input")
+        setup_cols[2].text_input("ช่วงเวลาสำรวจ", key="survey_period_input")
 
-        with st.expander("รายละเอียดสำหรับรายงาน Batch", expanded=False):
-            direction_cols = st.columns(4)
-            direction_cols[0].text_input("ป้ายปลายทางด้านเหนือ", key="north_label_input")
-            direction_cols[1].text_input("ป้ายปลายทางด้านใต้", key="south_label_input")
-            direction_cols[2].text_input("ป้ายปลายทางด้านตะวันออก", key="east_label_input")
-            direction_cols[3].text_input("ป้ายปลายทางด้านตะวันตก", key="west_label_input")
-            road_cols = st.columns(4)
-            road_cols[0].text_input("ชื่อถนนด้านเหนือ", key="north_road_input")
-            road_cols[1].text_input("ชื่อถนนด้านใต้", key="south_road_input")
-            road_cols[2].text_input("ชื่อถนนด้านตะวันออก", key="east_road_input")
-            road_cols[3].text_input("ชื่อถนนด้านตะวันตก", key="west_road_input")
+    with st.expander("รายละเอียดสำหรับรายงาน Batch", expanded=False):
+        direction_cols = st.columns(4)
+        direction_cols[0].text_input("ป้ายปลายทางด้านเหนือ", key="north_label_input")
+        direction_cols[1].text_input("ป้ายปลายทางด้านใต้", key="south_label_input")
+        direction_cols[2].text_input("ป้ายปลายทางด้านตะวันออก", key="east_label_input")
+        direction_cols[3].text_input("ป้ายปลายทางด้านตะวันตก", key="west_label_input")
+        road_cols = st.columns(4)
+        road_cols[0].text_input("ชื่อถนนด้านเหนือ", key="north_road_input")
+        road_cols[1].text_input("ชื่อถนนด้านใต้", key="south_road_input")
+        road_cols[2].text_input("ชื่อถนนด้านตะวันออก", key="east_road_input")
+        road_cols[3].text_input("ชื่อถนนด้านตะวันตก", key="west_road_input")
 
-    with batch_right:
-        with st.container(border=True):
-            _render_section_header("ไฟล์ที่อัปโหลด", "ตรวจจำนวนไฟล์และชื่อไฟล์ก่อนวิเคราะห์ Batch")
-            if not batch_metadata_rows:
-                _render_action_hint("อัปโหลดไฟล์ Batch ในขั้น Data ด้านบน")
-            else:
-                _render_metric_strip(
-                    [
-                        ("จำนวนไฟล์", f"{len(batch_metadata_rows):,}", "ไฟล์", "พร้อมตั้งค่ารายไฟล์"),
-                    ],
-                    columns=1,
+    with st.container(border=True):
+        _render_section_header("ข้อมูลรายไฟล์", "ตรวจวันที่สำรวจและแก้ชื่อไฟล์ส่งออกที่จะใช้ใน ZIP ได้ที่ตารางนี้")
+        if not batch_metadata_rows:
+            _render_empty_state("ยังไม่มีข้อมูลรายไฟล์", "อัปโหลดไฟล์ Batch เพื่อสร้างตารางตั้งค่า")
+        else:
+            source_names = [str(row["file_name"]).casefold() for row in batch_metadata_rows]
+            if len(source_names) != len(set(source_names)):
+                _render_alert("พบชื่อไฟล์ต้นทางซ้ำ กรุณาตรวจสอบรายการไฟล์", "warning")
+            metadata_version = int(st.session_state.get("tmc_batch_file_metadata_editor_version", 0) or 0)
+            edited_metadata = st.data_editor(
+                pd.DataFrame(batch_metadata_rows),
+                key=f"tmc_batch_file_metadata_editor_{metadata_version}",
+                hide_index=True,
+                width="stretch",
+                disabled=["file_name"],
+                column_config={
+                    "file_name": st.column_config.TextColumn("ชื่อไฟล์ต้นทาง"),
+                    "survey_date_text": st.column_config.TextColumn("วันที่สำรวจ"),
+                    "output_stem": st.column_config.TextColumn("ชื่อไฟล์ส่งออก"),
+                    "notes": st.column_config.TextColumn("หมายเหตุ"),
+                },
+            )
+            cleaned_metadata = []
+            for row in edited_metadata.to_dict("records"):
+                cleaned_metadata.append(
+                    {
+                        "file_name": Path(str(row.get("file_name", ""))).name,
+                        "survey_date_text": str(row.get("survey_date_text", "") or ""),
+                        "output_stem": safe_output_stem(str(row.get("output_stem", "") or row.get("file_name", ""))),
+                        "notes": str(row.get("notes", "") or ""),
+                    }
                 )
-                st.dataframe(pd.DataFrame({"file_name": [row["file_name"] for row in batch_metadata_rows]}), width="stretch")
-                source_names = [str(row["file_name"]).casefold() for row in batch_metadata_rows]
-                if len(source_names) != len(set(source_names)):
-                    _render_alert("พบชื่อไฟล์ต้นทางซ้ำ กรุณาตรวจสอบรายการไฟล์", "warning")
-
-        with st.container(border=True):
-            _render_section_header("ข้อมูลรายไฟล์", "survey_date_text และ output_stem จะใช้ในรายงานและ ZIP")
-            if not batch_metadata_rows:
-                _render_empty_state("ยังไม่มีข้อมูลรายไฟล์", "อัปโหลดไฟล์ Batch เพื่อสร้างตารางตั้งค่า")
-            else:
-                metadata_version = int(st.session_state.get("tmc_batch_file_metadata_editor_version", 0) or 0)
-                edited_metadata = st.data_editor(
-                    pd.DataFrame(batch_metadata_rows),
-                    key=f"tmc_batch_file_metadata_editor_{metadata_version}",
-                    hide_index=True,
-                    width="stretch",
-                    disabled=["file_name"],
-                    column_config={
-                        "file_name": st.column_config.TextColumn("ชื่อไฟล์ต้นทาง"),
-                        "survey_date_text": st.column_config.TextColumn("วันที่สำรวจ"),
-                        "output_stem": st.column_config.TextColumn("ชื่อไฟล์ส่งออก"),
-                        "notes": st.column_config.TextColumn("หมายเหตุ"),
-                    },
+            output_names = [row["output_stem"].casefold() for row in cleaned_metadata]
+            if len(output_names) != len(set(output_names)):
+                _render_alert("พบชื่อไฟล์ส่งออกซ้ำ กรุณาแก้ไขข้อมูลรายไฟล์", "warning")
+            if cleaned_metadata != st.session_state.get("tmc_batch_file_metadata_table"):
+                st.session_state["tmc_batch_file_metadata_table"] = cleaned_metadata
+                _sync_batch_analysis_metadata_from_state()
+                _mark_batch_export_stale_now()
+                _sync_batch_workflow_from_state(
+                    batch_uploads=batch_uploads,
+                    mapping_preset=loaded_batch_preset,
+                    movement_code_scheme=batch_mapping_scheme,
+                    metadata_rows=cleaned_metadata,
+                    export_mode=batch_export_mode,
                 )
-                cleaned_metadata = []
-                for row in edited_metadata.to_dict("records"):
-                    cleaned_metadata.append(
-                        {
-                            "file_name": Path(str(row.get("file_name", ""))).name,
-                            "survey_date_text": str(row.get("survey_date_text", "") or ""),
-                            "output_stem": safe_output_stem(str(row.get("output_stem", "") or row.get("file_name", ""))),
-                            "notes": str(row.get("notes", "") or ""),
-                        }
-                    )
-                output_names = [row["output_stem"].casefold() for row in cleaned_metadata]
-                if len(output_names) != len(set(output_names)):
-                    _render_alert("พบชื่อไฟล์ส่งออกซ้ำ กรุณาแก้ไขข้อมูลรายไฟล์", "warning")
-                if cleaned_metadata != st.session_state.get("tmc_batch_file_metadata_table"):
-                    st.session_state["tmc_batch_file_metadata_table"] = cleaned_metadata
-                    _sync_batch_analysis_metadata_from_state()
-                    _mark_batch_export_stale_now()
-                    _sync_batch_workflow_from_state(
-                        batch_uploads=batch_uploads,
-                        mapping_preset=loaded_batch_preset,
-                        movement_code_scheme=batch_mapping_scheme,
-                        metadata_rows=cleaned_metadata,
-                        export_mode=batch_export_mode,
-                    )
+
+
 def render_batch_mapping(*, context: WorkflowContext) -> None:
     """Render the Batch Mapping stage."""
     BytesIO = context.operations.BytesIO
@@ -152,7 +130,6 @@ def render_batch_mapping(*, context: WorkflowContext) -> None:
     apply_mapping_preset_to_detected_sheets = context.operations.apply_mapping_preset_to_detected_sheets
     apply_result = context.apply_result
     batch_mapping_scheme = context.batch_mapping_scheme
-    batch_metadata_rows = context.batch_metadata_rows
     batch_preset_name = context.batch_preset_name
     batch_process_block_reason = context.batch_process_block_reason
     batch_uploads = context.batch_uploads
@@ -165,7 +142,6 @@ def render_batch_mapping(*, context: WorkflowContext) -> None:
     loaded_batch_preset = context.loaded_batch_preset
     mapping_ready = context.mapping_ready
     missing_sheets = context.missing_sheets
-    pce_ready = context.pce_ready
     pd = context.operations.pd
     preset_basic = context.preset_basic
     preset_code_column = context.preset_code_column
@@ -194,10 +170,10 @@ def render_batch_mapping(*, context: WorkflowContext) -> None:
 
     _render_metric_strip(
         [
-            ("Mapping Preset", "พร้อมใช้งาน" if loaded_batch_preset else "ยังไม่พร้อม", "", batch_preset_name if loaded_batch_preset else "Open the preset above", "พร้อมใช้งาน" if loaded_batch_preset else "ต้องตรวจสอบ"),
-            ("แถว Mapping", len(preset_rows), "แถว", "shared preset", "พร้อม" if loaded_batch_preset else "ต้องตรวจสอบ"),
-            ("Movement ที่ใช้", preset_included, "แถว", "include_in_report", "พร้อม" if preset_included else "ต้องตรวจสอบ"),
-            ("รวมหลาย source", preset_duplicate_count, "movement", "อนุญาตสำหรับ aggregation", "ข้อมูล" if preset_duplicate_count else "พร้อม"),
+            ("Mapping Preset", "พร้อมใช้งาน" if loaded_batch_preset else "ยังไม่พร้อม", "", batch_preset_name if loaded_batch_preset else "เปิด Preset ด้านบน", "พร้อมใช้งาน" if loaded_batch_preset else "ต้องตรวจสอบ"),
+            ("แถว Mapping", len(preset_rows), "แถว", "ใช้ร่วมกันทุกไฟล์", "พร้อม" if loaded_batch_preset else "ต้องตรวจสอบ"),
+            ("Movement ที่ใช้", preset_included, "แถว", "รวมในรายงาน", "พร้อม" if preset_included else "ต้องตรวจสอบ"),
+            ("รวมหลายแหล่ง", preset_duplicate_count, "รหัส", "รวมยอดตามรหัสเดียวกัน", "ข้อมูล" if preset_duplicate_count else "พร้อม"),
         ],
         columns=4,
     )
@@ -286,21 +262,17 @@ def render_batch_mapping(*, context: WorkflowContext) -> None:
                 width="stretch",
                 hide_index=True,
             )
+
+
 def render_batch_analyze(*, context: WorkflowContext) -> None:
     """Render the Batch Analyze stage."""
-    AM_WINDOW = context.operations.AM_WINDOW
     BATCH_CONFIRMED_PEAKS_STATE_KEY = context.operations.BATCH_CONFIRMED_PEAKS_STATE_KEY
-    BATCH_CONFIRMED_PEAK_SOURCE_STATE_KEY = context.operations.BATCH_CONFIRMED_PEAK_SOURCE_STATE_KEY
-    BATCH_DISPOSITION_STATE_KEY = context.operations.BATCH_DISPOSITION_STATE_KEY
-    BATCH_DRAFT_PEAKS_STATE_KEY = context.operations.BATCH_DRAFT_PEAKS_STATE_KEY
     BATCH_SAFE_PNG_EXPORT_LABEL = context.operations.BATCH_SAFE_PNG_EXPORT_LABEL
     DEFAULT_PEAK_MODE = context.operations.DEFAULT_PEAK_MODE
-    PM_WINDOW = context.operations.PM_WINDOW
     WORKFLOW_BATCH_MODE = context.operations.WORKFLOW_BATCH_MODE
     WorkflowReadiness = context.operations.WorkflowReadiness
     _batch_items_from_uploads = context.operations._batch_items_from_uploads
     _batch_workflow_revisions = context.operations._batch_workflow_revisions
-    _coerce_setup_time = context.operations._coerce_setup_time
     _flash_and_rerun = context.operations._flash_and_rerun
     _pce_override_summary = context.operations._pce_override_summary
     _record_workflow_state = context.operations._record_workflow_state
@@ -312,7 +284,6 @@ def render_batch_analyze(*, context: WorkflowContext) -> None:
     _render_status_chip = context.operations._render_status_chip
     _stable_batch_confirmed_peaks = context.operations._stable_batch_confirmed_peaks
     _sync_workflow_after_pce_editor = context.operations._sync_workflow_after_pce_editor
-    _time_from_text = context.operations._time_from_text
     analyze_batch = context.analyze_batch
     analyzed_batch_revisions = context.analyzed_batch_revisions
     application_analyze_batch = context.operations.application_analyze_batch
@@ -334,7 +305,6 @@ def render_batch_analyze(*, context: WorkflowContext) -> None:
     override_text = context.override_text
     pce_ready = context.pce_ready
     peak_mode = context.peak_mode
-    peak_mode_default = context.peak_mode_default
     peak_windows = context.peak_windows
     period_cols = context.period_cols
     reviewed_peak_values_complete = context.operations.reviewed_peak_values_complete
@@ -348,32 +318,7 @@ def render_batch_analyze(*, context: WorkflowContext) -> None:
         _render_section_header("ค่าการวิเคราะห์", "ใช้กับทุกไฟล์ใน Batch")
         peak_mode = DEFAULT_PEAK_MODE
         st.session_state["peak_mode_select"] = DEFAULT_PEAK_MODE
-        period_cols = st.columns(4)
-        am_peak_window_start = period_cols[0].time_input(
-            "AM window start",
-            value=_coerce_setup_time(st.session_state["am_peak_window_start_input"], _time_from_text(AM_WINDOW[0])),
-            step=900,
-            key="am_peak_window_start_input",
-        )
-        am_peak_window_end = period_cols[1].time_input(
-            "AM window end",
-            value=_coerce_setup_time(st.session_state["am_peak_window_end_input"], _time_from_text(AM_WINDOW[1])),
-            step=900,
-            key="am_peak_window_end_input",
-        )
-        pm_peak_window_start = period_cols[2].time_input(
-            "PM window start",
-            value=_coerce_setup_time(st.session_state["pm_peak_window_start_input"], _time_from_text(PM_WINDOW[0])),
-            step=900,
-            key="pm_peak_window_start_input",
-        )
-        pm_peak_window_end = period_cols[3].time_input(
-            "PM window end",
-            value=_coerce_setup_time(st.session_state["pm_peak_window_end_input"], _time_from_text(PM_WINDOW[1])),
-            step=900,
-            key="pm_peak_window_end_input",
-        )
-        st.caption("Peak Hour ใช้ช่วงเต็มชั่วโมง เช่น 08:00–09:00 รวมข้อมูล 15 นาที 4 ช่วง ภายในหน้าต่าง AM/PM")
+        render_search_windows()
         selected_pce_factors = _render_pce_factor_editor()
         _sync_workflow_after_pce_editor(
             is_single_file_mode=False,
@@ -384,7 +329,7 @@ def render_batch_analyze(*, context: WorkflowContext) -> None:
             metadata_rows=batch_metadata_rows,
         )
         has_overrides, override_text = _pce_override_summary(selected_pce_factors)
-        _render_status_chip("User-adjusted PCE" if has_overrides else "Default PCE factors", "warning" if has_overrides else "success")
+        _render_status_chip("ปรับค่า PCE แล้ว" if has_overrides else "ใช้ค่า PCE มาตรฐาน", "warning" if has_overrides else "success")
         if has_overrides:
             st.caption(override_text)
     setup = build_setup_for_processing("")
@@ -394,6 +339,7 @@ def render_batch_analyze(*, context: WorkflowContext) -> None:
         "AM": (setup["am_peak_window_start"], setup["am_peak_window_end"]),
         "PM": (setup["pm_peak_window_start"], setup["pm_peak_window_end"]),
     }
+    windows_ready = check_search_windows(peak_windows)
     pce_ready = bool(selected_pce_factors)
     batch_ready = batch_inputs_ready(
         uploaded_workbook_count=len(batch_uploads or []),
@@ -407,18 +353,23 @@ def render_batch_analyze(*, context: WorkflowContext) -> None:
         _render_readiness_checklist(
             [
                 ("อัปโหลดไฟล์ Batch", uploaded_ready, f"{len(batch_uploads or []):,} ไฟล์" if uploaded_ready else "ยังไม่ได้อัปโหลดไฟล์ TMC Excel"),
-                 ("Mapping Preset", mapping_ready, "พร้อมใช้งาน" if mapping_ready else "Configure it in Mapping"),
-                 ("Shared PCE factors", pce_ready, "พร้อมใช้งาน" if pce_ready else "Configure them above"),
+                 ("Mapping Preset", mapping_ready, "พร้อมใช้งาน" if mapping_ready else "เปิดในขั้น Mapping"),
+                 ("ค่า PCE ร่วม", pce_ready, "พร้อมใช้งาน" if pce_ready else "ตรวจค่า PCE ด้านบน"),
             ]
         )
         if batch_process_block_reason:
             _render_alert(batch_process_block_reason, "warning")
         else:
             _render_action_hint("เตรียมไฟล์ Mapping Preset และค่า PCE ให้พร้อมก่อนวิเคราะห์ Batch")
+        if not uploaded_ready or not mapping_ready:
+            destination = "Mapping" if uploaded_ready else "Data"
+            if st.button(f"กลับไปขั้น {destination}", key=f"batch_analyze_to_{destination.lower()}"):
+                set_active_tab(destination)
+                st.rerun()
     elif not batch_analysis or batch_stale:
         _render_action_hint("วิเคราะห์ Batch เพื่อสร้างรายการตรวจ Peak รายไฟล์")
-    analyze_batch = st.button("วิเคราะห์ Batch", type="primary", disabled=not batch_ready, key="analyze_batch_processing")
-    if analyze_batch:
+    analyze_batch = st.button("วิเคราะห์ Batch", type="primary", disabled=not (batch_ready and windows_ready), key="analyze_batch_processing")
+    if analyze_batch and windows_ready:
         items = _batch_items_from_uploads(batch_uploads)
         with st.spinner("กำลังวิเคราะห์ Batch..."):
             batch_analysis = application_analyze_batch(
@@ -437,10 +388,7 @@ def render_batch_analyze(*, context: WorkflowContext) -> None:
         st.session_state["tmc_batch_export_stale"] = False
         st.session_state.pop("tmc_batch_export_result", None)
         st.session_state["tmc_batch_review_version"] = int(st.session_state.get("tmc_batch_review_version", 0) or 0) + 1
-        st.session_state[BATCH_CONFIRMED_PEAKS_STATE_KEY] = {}
-        st.session_state[BATCH_DRAFT_PEAKS_STATE_KEY] = {}
-        st.session_state[BATCH_CONFIRMED_PEAK_SOURCE_STATE_KEY] = {}
-        st.session_state[BATCH_DISPOSITION_STATE_KEY] = {}
+        context.operations._clear_batch_review_state()
         analyzed_batch_revisions = _batch_workflow_revisions(
             uploads=batch_uploads,
             mapping_preset=loaded_batch_preset,
@@ -470,6 +418,8 @@ def render_batch_analyze(*, context: WorkflowContext) -> None:
         )
         set_active_tab("Review")
         _flash_and_rerun("วิเคราะห์ Batch เสร็จแล้ว กรุณาตรวจสอบช่วงเร่งด่วนก่อนสร้าง ZIP")
+
+
 def render_batch_review(*, context: WorkflowContext) -> None:
     """Render the Batch Review stage."""
     BATCH_CONFIRMED_PEAKS_STATE_KEY = context.operations.BATCH_CONFIRMED_PEAKS_STATE_KEY
@@ -487,20 +437,16 @@ def render_batch_review(*, context: WorkflowContext) -> None:
     _flash_and_rerun = context.operations._flash_and_rerun
     _format_display_columns = context.operations._format_display_columns
     _qc_display_frame = context.operations._qc_display_frame
-    _render_action_hint = context.operations._render_action_hint
     _render_alert = context.operations._render_alert
     _render_empty_state = context.operations._render_empty_state
     _render_hourly_pcu_line_chart = context.operations._render_hourly_pcu_line_chart
     _render_metric_strip = context.operations._render_metric_strip
     _render_peak_card = context.operations._render_peak_card
-    _render_readiness_checklist = context.operations._render_readiness_checklist
     _render_section_header = context.operations._render_section_header
-    _render_status_chip = context.operations._render_status_chip
     _restore_batch_file = context.operations._restore_batch_file
     _sync_batch_dispositions_to_analysis = context.operations._sync_batch_dispositions_to_analysis
     _sync_batch_workflow_from_state = context.operations._sync_batch_workflow_from_state
     accepted_names = context.accepted_names
-    am_default = context.am_default
     batch_analysis = context.batch_analysis
     batch_confirmed_peaks = context.batch_confirmed_peaks
     batch_draft_peaks = context.batch_draft_peaks
@@ -515,13 +461,8 @@ def render_batch_review(*, context: WorkflowContext) -> None:
     batch_selected_file_preview = context.operations.batch_selected_file_preview
     batch_stale = context.batch_stale
     batch_uploads = context.batch_uploads
-    column = context.column
-    confirm_review = context.confirm_review
     confirmed_count = context.confirmed_count
     counts = context.counts
-    draft = context.draft
-    draft_am = context.draft_am
-    draft_pm = context.draft_pm
     eligible_clean_batch_items = context.operations.eligible_clean_batch_items
     eligible_count = context.eligible_count
     excluded_count = context.excluded_count
@@ -534,201 +475,152 @@ def render_batch_review(*, context: WorkflowContext) -> None:
     format_pcu = context.operations.format_pcu
     item = context.item
     label = context.label
-    label_by_folder = context.label_by_folder
     loaded_batch_preset = context.loaded_batch_preset
-    option_labels = context.option_labels
-    peak_cols = context.peak_cols
-    pm_default = context.pm_default
     preview = context.preview
     qc_summary = context.qc_summary
     qc_summary_columns = context.qc_summary_columns
-    queue_columns = context.queue_columns
     queue_frame = context.queue_frame
     review_filter = context.review_filter
     review_labels = context.review_labels
-    selected_am = context.selected_am
     selected_folder = context.selected_folder
     selected_item = context.selected_item
     selected_label = context.selected_label
-    selected_pm = context.selected_pm
-    selected_review_label = context.selected_review_label
     status_columns = context.status_columns
     status_display = context.status_display
     status_frame = context.status_frame
-    status_items = context.status_items
     stored = context.stored
     successful_count = context.successful_count
     successful_items = context.successful_items
     value = context.value
 
-    if batch_analysis:
-        batch_confirmed_peaks = st.session_state.setdefault(BATCH_CONFIRMED_PEAKS_STATE_KEY, {})
-        batch_review_version = int(st.session_state.get("tmc_batch_review_version", 0) or 0)
-        for item in batch_analysis.successful_items:
-            stored = batch_confirmed_peaks.get(item.folder_name, {})
-            item.confirmed_AM_peak = stored.get("AM", item.confirmed_AM_peak)
-            item.confirmed_PM_peak = stored.get("PM", item.confirmed_PM_peak)
-        successful_items = batch_analysis.successful_items
-        _sync_batch_dispositions_to_analysis()
-        confirmed_count = sum(1 for item in successful_items if batch_review_state(item) == "confirmed")
-        excluded_count = sum(1 for item in successful_items if batch_review_state(item) == "excluded")
-        successful_count = len(successful_items)
-        status_items = [
-            ("ไฟล์ทั้งหมด", f"{len(batch_analysis.items):,}", "ไฟล์", ""),
-            ("กำหนด Peak", f"{confirmed_count:,}/{successful_count:,}", "ไฟล์", "ไฟล์ที่วิเคราะห์สำเร็จ"),
-            ("ไฟล์ไม่สำเร็จ", f"{sum(1 for item in batch_analysis.items if item.status == 'failed'):,}", "ไฟล์", "ไม่ต้องกำหนด Peak"),
-        ]
-        _render_metric_strip(status_items, columns=3)
-        if excluded_count:
-            _render_alert(f"{excluded_count} successful file(s) intentionally excluded from Batch export.", "info")
-        if successful_count and confirmed_count + excluded_count < successful_count:
-            _render_alert("ยังมีไฟล์ที่ต้องกำหนด Peak", "warning")
-        review_filter = st.radio(
-            "Batch review queue",
-            options=["Needs review", "All files"],
-            index=0,
-            horizontal=True,
-            key="tmc_batch_review_filter",
-            help="Needs review keeps unresolved and failed files visible while confirmed files stay out of the default queue.",
-        )
-        queue_frame = _batch_status_frame(batch_analysis)
-        if review_filter == "Needs review" and not queue_frame.empty:
-            queue_frame = queue_frame[queue_frame["review_state"].isin(["needs_review", "failed"])]
-        queue_columns = [
-            "file_name",
-            "survey_date_text",
-            "status",
-            "review_state",
-            "AM suggested",
-            "PM suggested",
-            "AM confirmed",
-            "PM confirmed",
-            "QC errors",
-            "QC warnings",
-            "QC info",
-            "disposition_reason",
-        ]
-        st.dataframe(queue_frame[[column for column in queue_columns if column in queue_frame.columns]], width="stretch", hide_index=True)
-        eligible_count = len(eligible_clean_batch_items(batch_analysis))
-        if eligible_count:
-            st.caption(f"{eligible_count} clean file(s) eligible for explicit bulk acceptance. QC info does not block eligibility.")
-        if st.button(
-            "Accept suggested Peaks for clean files",
-            type="primary",
-            disabled=eligible_count == 0,
-            key="tmc_batch_bulk_accept_clean",
-        ):
-            accepted_names = _bulk_accept_clean_batch_files()
-            _sync_batch_workflow_from_state(
-                batch_uploads=batch_uploads,
-                mapping_preset=loaded_batch_preset,
-                movement_code_scheme=batch_mapping_scheme,
-                metadata_rows=st.session_state.get("tmc_batch_file_metadata_table") or [],
-                export_mode=batch_export_mode,
-            )
-            _flash_and_rerun(f"Accepted suggested Peaks for {len(accepted_names)} clean file(s).")
+    if batch_stale or not batch_analysis:
+        if batch_stale:
+            _render_alert("ข้อมูล Batch หรือการตั้งค่าเปลี่ยน กรุณาวิเคราะห์ใหม่ก่อนยืนยัน Peak", "warning")
+        else:
+            _render_empty_state("กรุณาวิเคราะห์ Batch ก่อนตรวจสอบ Peak", "วิเคราะห์เพื่อเปิดคิวตรวจ Peak รายไฟล์")
+        if st.button("กลับไปวิเคราะห์ Batch", key="batch_review_to_analyze"):
+            context.operations.set_active_tab("Analyze")
+            st.rerun()
+        return
 
-        if successful_items:
-            review_labels = {f"{item.file_name} ({item.survey_date_text or 'no date'})": item.folder_name for item in successful_items}
-            selected_folder = st.session_state.get("tmc_batch_selected_review_file") or successful_items[0].folder_name
-            label_by_folder = {folder: label for label, folder in review_labels.items()}
-            selected_label = label_by_folder.get(selected_folder, next(iter(review_labels)))
-            selected_review_label = st.selectbox(
-                "เลือกไฟล์สำหรับตรวจกราฟ",
-                options=list(review_labels),
-                index=list(review_labels).index(selected_label),
-                key="tmc_batch_selected_review_label",
+    batch_confirmed_peaks = st.session_state.setdefault(BATCH_CONFIRMED_PEAKS_STATE_KEY, {})
+    batch_review_version = int(st.session_state.get("tmc_batch_review_version", 0) or 0)
+    for item in batch_analysis.successful_items:
+        stored = batch_confirmed_peaks.get(item.folder_name, {})
+        item.confirmed_AM_peak = stored.get("AM", item.confirmed_AM_peak)
+        item.confirmed_PM_peak = stored.get("PM", item.confirmed_PM_peak)
+    successful_items = batch_analysis.successful_items
+    _sync_batch_dispositions_to_analysis()
+    confirmed_count = sum(1 for item in successful_items if batch_review_state(item) == "confirmed")
+    excluded_count = sum(1 for item in successful_items if batch_review_state(item) == "excluded")
+    successful_count = len(successful_items)
+    pending_count = successful_count - confirmed_count - excluded_count
+    failed_count = len(batch_analysis.items) - successful_count
+    _render_section_header(
+        "ตรวจ Peak รายไฟล์",
+        f"ยืนยันแล้ว {confirmed_count}/{successful_count} ไฟล์  ·  รอตรวจ {pending_count}  ·  ยกเว้น {excluded_count}  ·  วิเคราะห์ไม่สำเร็จ {failed_count}",
+    )
+    review_filter = st.radio(
+        "คิวตรวจงาน",
+        options=["Needs review", "All files"],
+        format_func=lambda value: "รอตรวจและไฟล์ที่มีปัญหา" if value == "Needs review" else "ทุกไฟล์",
+        horizontal=True,
+        key="tmc_batch_review_filter",
+    )
+    pending_only = review_filter == "Needs review"
+    queue_frame = _batch_status_frame(batch_analysis)
+    if pending_only and not queue_frame.empty:
+        queue_frame = queue_frame[queue_frame["review_state"].isin(["needs_review", "failed"])]
+    if not queue_frame.empty:
+        summary = queue_frame[["file_name", "survey_date_text", "review_state", "QC errors", "QC warnings"]].copy()
+        summary["review_state"] = summary["review_state"].map({
+            "needs_review": "รอยืนยัน Peak", "confirmed": "ยืนยันแล้ว",
+            "excluded": "ยกเว้น", "failed": "วิเคราะห์ไม่สำเร็จ",
+        })
+        summary.columns = ["ไฟล์สำรวจ", "วันที่สำรวจ", "สถานะ", "QC ผิดพลาด", "QC เตือน"]
+        st.dataframe(summary, width="stretch", hide_index=True)
+    if failed_count:
+        _render_alert("ไฟล์ที่วิเคราะห์ไม่สำเร็จไม่ต้องยืนยัน Peak ตรวจสาเหตุที่สถานะรายไฟล์ด้านล่าง", "warning")
+    if successful_count and not pending_count:
+        _render_alert(
+            f"ตรวจครบ {successful_count} ไฟล์แล้ว  ·  ส่งออก {confirmed_count} ไฟล์  ·  ยกเว้น {excluded_count} ไฟล์"
+            "  ·  เลือก “ทุกไฟล์” เพื่อแก้ไข",
+            "success",
+        )
+    eligible_count = len(eligible_clean_batch_items(batch_analysis))
+    if eligible_count and st.button(
+        f"ยืนยัน Peak ที่แนะนำพร้อมกัน {eligible_count} ไฟล์",
+        help="เฉพาะไฟล์ที่ยังไม่ยืนยันและไม่มี QC ผิดพลาดหรือคำเตือน ข้อมูล QC ทั่วไปไม่ปิดกั้นการยืนยัน",
+        key="tmc_batch_bulk_accept_clean",
+    ):
+        accepted_names = _bulk_accept_clean_batch_files()
+        _sync_batch_workflow_from_state(
+            batch_uploads=batch_uploads,
+            mapping_preset=loaded_batch_preset,
+            movement_code_scheme=batch_mapping_scheme,
+            metadata_rows=st.session_state.get("tmc_batch_file_metadata_table") or [],
+            export_mode=batch_export_mode,
+        )
+        _flash_and_rerun(f"ยืนยัน Peak ที่แนะนำแล้ว {len(accepted_names)} ไฟล์")
+
+    # File numbers stay stable when the queue shrinks, even for duplicate names and dates.
+    review_labels = {
+        f"{index}. {item.file_name}" + (f" · {item.survey_date_text}" if item.survey_date_text else ""): item
+        for index, item in enumerate(successful_items, 1)
+        if not pending_only or batch_review_state(item) == "needs_review"
+    }
+    if review_labels:
+        selected_folder = st.session_state.get("tmc_batch_selected_review_file")
+        selected_index = next(
+            (i for i, item in enumerate(review_labels.values()) if item.folder_name == selected_folder), 0
+        )
+        # Let the options participate in widget identity. A fixed key can leave
+        # Chrome showing the previous filename while the graph has advanced.
+        selected_label = st.selectbox(
+            "เลือกไฟล์สำหรับตรวจกราฟ", list(review_labels), index=selected_index,
+        )
+        selected_item = review_labels[selected_label]
+        folder = selected_item.folder_name
+        st.session_state["tmc_batch_selected_review_file"] = folder
+        preview = batch_selected_file_preview(selected_item)
+        st.caption(
+            f"รวม {format_count(preview['total_vehicles'])} คัน  ·  {format_pcu(preview['total_PCU'])} PCU  ·  "
+            f"QC ผิดพลาด {preview['QC_errors']}  ·  เตือน {preview['QC_warnings']}  ·  ข้อมูล {preview['QC_info']}"
+        )
+        if batch_review_state(selected_item) == "excluded":
+            _render_alert(f"ยกเว้นจาก ZIP แล้ว · {selected_item.exclusion_reason}", "info")
+            if st.button("นำไฟล์กลับเข้าคิว", key=f"restore_batch_file_{folder}"):
+                _restore_batch_file(folder)
+                _flash_and_rerun(f"นำ {selected_item.file_name} กลับมาแล้ว")
+        else:
+            hourly = selected_item.hourly_movement_pcu
+            suggested = {"AM": selected_item.suggested_AM_peak, "PM": selected_item.suggested_PM_peak}
+            stored = {"AM": selected_item.confirmed_AM_peak, "PM": selected_item.confirmed_PM_peak}
+            _render_hourly_pcu_line_chart(hourly, stored["AM"] or suggested["AM"], stored["PM"] or suggested["PM"])
+            batch_draft_peaks = st.session_state.setdefault(BATCH_DRAFT_PEAKS_STATE_KEY, {})
+            choices = render_peak_selectors(
+                labels=selected_item.hourly_period_options,
+                windows=context.peak_windows,
+                suggested=suggested,
+                defaults=batch_draft_peaks.get(folder) or stored,
+                keys={period: f"batch_review_{period.lower()}_{batch_review_version}_{folder}" for period in ("AM", "PM")},
+                pcu=lambda label: context.operations._interval_total_pcu(hourly, label),
+                render_card=_render_peak_card,
             )
-            selected_folder = review_labels[selected_review_label]
-            st.session_state["tmc_batch_selected_review_file"] = selected_folder
-            selected_item = next(item for item in successful_items if item.folder_name == selected_folder)
-            preview = batch_selected_file_preview(selected_item)
-            with st.container(border=True):
-                _render_section_header("ไฟล์ที่เลือก", f"{preview['file_name']} · {preview['output_stem']}")
-                _render_metric_strip(
-                    [
-                        ("วันที่สำรวจ", preview["survey_date_text"] or "-", "", ""),
-                        ("สถานะ", preview["status"] or "-", "", "", preview["status"] or "pending"),
-                        ("จำนวนรถรวม", format_count(preview["total_vehicles"]), "คัน", ""),
-                        ("PCU รวม", format_pcu(preview["total_PCU"]), "PCU", ""),
-                    ],
-                    columns=4,
-                )
-                _render_metric_strip(
-                    [
-                        ("QC error", format_count(preview["QC_errors"]), "", ""),
-                        ("QC warning", format_count(preview["QC_warnings"]), "", ""),
-                        ("QC info", format_count(preview["QC_info"]), "", ""),
-                    ],
-                    columns=3,
-                )
-            _render_section_header("กราฟ PCU รายชั่วโมง", "ใช้ตรวจรูปแบบปริมาณจราจรก่อนกำหนดช่วง Peak")
-            if getattr(selected_item, "disposition", "") == "excluded":
-                if st.button("Restore file to Needs review", key=f"restore_batch_file_{selected_item.folder_name}"):
-                    _restore_batch_file(selected_item.folder_name)
-                    _flash_and_rerun("File restored to Needs review.")
-            else:
-                exclusion_reason = st.text_input(
-                    "Exclusion reason (required for intentional exclusion)",
-                    key=f"batch_exclusion_reason_{selected_item.folder_name}",
-                )
-                if st.button(
-                    "Exclude selected file",
-                    disabled=not exclusion_reason.strip(),
-                    key=f"exclude_batch_file_{selected_item.folder_name}",
-                ):
-                    _exclude_batch_file(selected_item.folder_name, exclusion_reason.strip())
-                    _flash_and_rerun("File excluded from Batch export.")
-            _render_hourly_pcu_line_chart(
-                selected_item.hourly_movement_pcu,
-                preview["confirmed_AM_peak"] or preview["suggested_AM_peak"] or "",
-                preview["confirmed_PM_peak"] or preview["suggested_PM_peak"] or "",
-            )
-            option_labels = list(dict.fromkeys(selected_item.hourly_period_options))
-            option_labels = [value for value in option_labels if hourly_interval_label_parts(value) is not None]
-            _render_section_header("กำหนด Peak ของไฟล์นี้", "ระบบจะใช้ช่วง Peak ที่กำหนดในหน้านี้สำหรับรายงานของไฟล์นี้")
-            peak_cols = st.columns(2)
-            if option_labels:
-                stored = batch_confirmed_peaks.setdefault(selected_item.folder_name, {"AM": selected_item.confirmed_AM_peak, "PM": selected_item.confirmed_PM_peak})
-                batch_draft_peaks = st.session_state.setdefault(BATCH_DRAFT_PEAKS_STATE_KEY, {})
-                draft = batch_draft_peaks.get(selected_item.folder_name, {})
-                am_default = draft.get("AM") or stored.get("AM") or selected_item.suggested_AM_peak
-                pm_default = draft.get("PM") or stored.get("PM") or selected_item.suggested_PM_peak
-                with peak_cols[0]:
-                    _render_peak_card("AM Peak · ระบบตรวจจับอัตโนมัติ", preview["suggested_AM_peak"] or "", "", "auto_suggested")
-                    selected_am = st.selectbox(
-                        "ช่วงที่กำหนด AM",
-                        options=option_labels,
-                        index=option_labels.index(am_default) if am_default in option_labels else 0,
-                        key=f"batch_review_am_{batch_review_version}_{selected_item.folder_name}",
-                    )
-                    draft_am = selected_am
-                    selected_am = selected_am if stored.get("AM") == selected_am else ""
-                    st.caption("ยืนยันช่วง AM Peak แล้ว" if selected_am else "ช่วง AM Peak นี้ยังเป็นค่าร่าง กรุณายืนยันก่อนนำไปใช้")
-                    _render_status_chip("ยืนยันแล้ว" if selected_am else "รอตรวจสอบ", "success" if selected_am else "warning")
-                    _render_action_hint("ใช้ช่วงนี้เป็นค่าหลักสำหรับรายงาน")
-                with peak_cols[1]:
-                    _render_peak_card("PM Peak · ระบบตรวจจับอัตโนมัติ", preview["suggested_PM_peak"] or "", "", "auto_suggested")
-                    selected_pm = st.selectbox(
-                        "ช่วงที่กำหนด PM",
-                        options=option_labels,
-                        index=option_labels.index(pm_default) if pm_default in option_labels else 0,
-                        key=f"batch_review_pm_{batch_review_version}_{selected_item.folder_name}",
-                    )
-                    draft_pm = selected_pm
-                    selected_pm = selected_pm if stored.get("PM") == selected_pm else ""
-                    st.caption("ยืนยันช่วง PM Peak แล้ว" if selected_pm else "ช่วง PM Peak นี้ยังเป็นค่าร่าง กรุณายืนยันก่อนนำไปใช้")
-                    _render_status_chip("ยืนยันแล้ว" if selected_pm else "รอตรวจสอบ", "success" if selected_pm else "warning")
-                    _render_action_hint("ใช้ช่วงนี้เป็นค่าหลักสำหรับรายงาน")
-                batch_draft_peaks[selected_item.folder_name] = {"AM": draft_am, "PM": draft_pm}
-                confirm_review = st.button(
-                    "ยืนยันช่วง Peak",
+            if choices:
+                batch_draft_peaks[folder] = choices
+                st.text(f"กำลังตรวจ {selected_label}")
+                if batch_review_state(selected_item) == "confirmed":
+                    prefix = "ยืนยันแล้ว" if stored == choices else "ร่างยังไม่ยืนยัน รายงานยังใช้"
+                    _render_alert(f"{prefix}  ·  AM {stored['AM']}  ·  PM {stored['PM']}",
+                                  "success" if stored == choices else "warning")
+                if choices != stored and st.button(
+                    "ยืนยันแล้วไปไฟล์ถัดไป" if pending_only and pending_count > 1 else "ยืนยันช่วง Peak ของไฟล์นี้",
                     type="primary",
-                    disabled=not (draft_am and draft_pm),
-                    key=f"batch_confirm_peak_review_{batch_review_version}_{selected_item.folder_name}",
-                )
-                if confirm_review:
-                    _confirm_batch_peak_review(selected_item.folder_name, draft_am, draft_pm)
+                    disabled=not all(choices.values()),
+                    key=f"batch_confirm_peak_review_{batch_review_version}_{folder}",
+                ):
+                    _confirm_batch_peak_review(folder, choices["AM"], choices["PM"])
                     _sync_batch_workflow_from_state(
                         batch_uploads=batch_uploads,
                         mapping_preset=loaded_batch_preset,
@@ -736,40 +628,38 @@ def render_batch_review(*, context: WorkflowContext) -> None:
                         metadata_rows=st.session_state.get("tmc_batch_file_metadata_table") or [],
                         export_mode=batch_export_mode,
                     )
-                    _flash_and_rerun("ยืนยันช่วง Peak ของไฟล์นี้แล้ว")
-            else:
-                _render_alert("ไม่มีช่วงเวลารายชั่วโมงสำหรับกำหนด Peak ของไฟล์นี้", "warning")
-        if batch_analysis.has_failures:
-            _render_alert("บางไฟล์วิเคราะห์ไม่สำเร็จ ไฟล์เหล่านี้ยังแสดงในตารางและไม่ต้องกำหนด Peak", "warning")
+                    _flash_and_rerun(f"ยืนยัน Peak ของ {selected_item.file_name} แล้ว")
+            elif st.button("แก้ช่วงเวลาใน Analyze", key="batch_review_fix_windows"):
+                context.operations.set_active_tab("Analyze")
+                st.rerun()
+            with st.expander("ยกเว้นไฟล์นี้จาก ZIP", expanded=False):
+                exclusion_reason = st.text_input("ระบุเหตุผลที่ยกเว้น", key=f"batch_exclusion_reason_{folder}")
+                if st.button("ยกเว้นไฟล์นี้", disabled=not exclusion_reason.strip(), key=f"exclude_batch_file_{folder}"):
+                    _exclude_batch_file(folder, exclusion_reason.strip())
+                    _flash_and_rerun(f"ยกเว้น {selected_item.file_name} จาก ZIP แล้ว")
     else:
-        _render_empty_state("กรุณาวิเคราะห์ Batch ก่อนตรวจสอบ Peak", "กด วิเคราะห์ Batch เพื่อสร้างตารางตรวจ Peak รายไฟล์")
+        st.session_state.pop("tmc_batch_selected_review_file", None)
 
+    context.operations._render_next_stage_cta(context.operations.WORKFLOW_BATCH_MODE, "Review")
     _render_section_header(
         "ตรวจสอบข้อมูล Batch",
         "ตรวจสอบสถานะรายไฟล์, QC รวม, และรายละเอียด Batch_QC ก่อนนำผลไปใช้ต่อ",
     )
     batch_result = st.session_state.get("tmc_batch_export_result")
     status_frame = _batch_status_frame(batch_analysis, batch_result)
-    if batch_analysis and batch_stale:
-        _render_alert("ข้อมูล Batch มีการเปลี่ยนแปลง กรุณาวิเคราะห์ Batch ใหม่", "warning")
-    elif batch_analysis and batch_export_stale and st.session_state.get("tmc_batch_export_signature"):
+    if batch_export_stale and st.session_state.get("tmc_batch_export_signature"):
         _render_alert("ข้อมูลส่งออกมีการเปลี่ยนแปลง กรุณาสร้าง Batch ZIP ใหม่", "warning")
 
-    if not batch_analysis:
-        _render_empty_state("กรุณาวิเคราะห์ Batch ก่อนตรวจสอบผลรวม", "ผลรวมรายไฟล์และ Batch_QC จะแสดงหลังการวิเคราะห์ Batch")
-    else:
+    with st.expander("สรุปผลและ QC รายไฟล์", expanded=batch_analysis.has_failures):
         counts = _batch_summary_counts(status_frame)
         _render_metric_strip(
             [
-                ("ไฟล์ทั้งหมด", f"{counts['total_files']:,}", "ไฟล์", ""),
-                ("สำเร็จ", f"{counts['successful_files']:,}", "ไฟล์", "", "success" if counts["successful_files"] else "รอตรวจ"),
-                ("ล้มเหลว", f"{counts['failed_files']:,}", "ไฟล์", "", "failed" if counts["failed_files"] else "พร้อม"),
-                ("ถูกยกเว้น", f"{counts['excluded_files']:,}", "ไฟล์", "", "info" if counts["excluded_files"] else "พร้อม"),
+                ("วิเคราะห์สำเร็จ", f"{counts['successful_files']:,}/{counts['total_files']:,}", "ไฟล์", ""),
                 ("QC ผิดพลาด", f"{counts['QC_errors']:,}", "รายการ", "", "error" if counts["QC_errors"] else "พร้อม"),
                 ("QC เตือน", f"{counts['QC_warnings']:,}", "รายการ", "", "warning" if counts["QC_warnings"] else "พร้อม"),
                 ("QC ข้อมูล", f"{counts['QC_info']:,}", "รายการ", "", "info" if counts["QC_info"] else "พร้อม"),
             ],
-            columns=7,
+            columns=4,
         )
 
         _render_section_header("สถานะรายไฟล์", "ตรวจผลวิเคราะห์และช่วง Peak ของแต่ละไฟล์")
@@ -830,6 +720,8 @@ def render_batch_review(*, context: WorkflowContext) -> None:
                         for item in batch_analysis.items
                     ]
                 )
+
+
 def render_batch_export(*, context: WorkflowContext) -> None:
     """Render the Batch Export stage."""
     Path = context.operations.Path
@@ -855,7 +747,6 @@ def render_batch_export(*, context: WorkflowContext) -> None:
     _is_v2_scheme = context.operations._is_v2_scheme
     _render_action_hint = context.operations._render_action_hint
     _render_alert = context.operations._render_alert
-    _render_empty_state = context.operations._render_empty_state
     _render_readiness_checklist = context.operations._render_readiness_checklist
     _render_section_header = context.operations._render_section_header
     _render_status_chip = context.operations._render_status_chip
@@ -906,7 +797,8 @@ def render_batch_export(*, context: WorkflowContext) -> None:
     uploaded_ready = context.uploaded_ready
     v2_batch_template_mode_blocked = context.v2_batch_template_mode_blocked
 
-    _render_section_header("ส่งออก Batch", "สร้าง Batch ZIP พร้อมรายงานรายไฟล์และ batch_summary.xlsx")
+    _render_section_header("ส่งออก Batch", "ไฟล์ ZIP รวมรายงานรายไฟล์และตารางสรุป batch_summary.xlsx")
+    download_slot = st.container()
     batch_export_options = _batch_export_mode_options(excel_com_status, batch_mapping_scheme)
     previous_batch_export_mode = st.session_state.get("tmc_batch_export_mode", batch_export_mode)
     batch_export_preference = st.radio(
@@ -984,15 +876,40 @@ def render_batch_export(*, context: WorkflowContext) -> None:
     )
     generate_disabled = bool(block_reason) or not output_stems_valid or not export_mode_ready
     if not output_stems_valid and not block_reason:
-        block_reason = "ตรวจสอบ output_stem ในแท็บตั้งค่า Batch ก่อนสร้าง ZIP"
+        block_reason = "ตรวจชื่อไฟล์ส่งออกในขั้น Data ก่อนสร้าง ZIP"
     if v2_batch_template_mode_blocked and not block_reason:
         block_reason = BATCH_V2_TEMPLATE_MODE_UNSUPPORTED_TH
     if not export_mode_ready and not block_reason:
         block_reason = "โหมดส่งออกยังไม่พร้อม"
+    successes = batch_analysis.successful_items if batch_analysis else []
+    excluded = sum(context.operations.batch_review_state(item) == "excluded" for item in successes)
+    export_count = len(successes) - excluded
+    if excluded:
+        st.caption(f"ยกเว้นจาก ZIP {excluded} ไฟล์")
+    if batch_analysis and batch_analysis.has_failures:
+        st.caption(f"วิเคราะห์ไม่สำเร็จ {len(batch_analysis.items) - len(successes)} ไฟล์ ดูสาเหตุในตารางสรุป")
     if block_reason:
-        _render_action_hint(block_reason)
-    generate_batch = st.button("Generate Batch ZIP", type="primary", disabled=generate_disabled, key="generate_batch_zip")
-    if generate_batch and batch_analysis:
+        if not batch_uploads or not output_stems_valid:
+            destination, reason = "Data", "ตรวจไฟล์ Excel และชื่อไฟล์ส่งออกในขั้น Data"
+        elif not mapping_ready:
+            destination, reason = "Mapping", "เลือก Mapping Preset สำหรับทุกไฟล์ก่อนวิเคราะห์"
+        elif batch_stale or no_successful_files:
+            destination, reason = "Analyze", block_reason
+        elif not peaks_ready:
+            destination, reason = "Review", "ยืนยัน AM และ PM หรือยกเว้นไฟล์ที่ยังค้างในคิว"
+        else:
+            destination, reason = None, block_reason
+        _render_action_hint(reason)
+        if destination and st.button(f"กลับไปขั้น {destination}", key=f"batch_return_to_{destination.lower()}", type="primary"):
+            set_active_tab(destination)
+            st.rerun()
+    has_package = bool(batch_result and not batch_export_stale and not generate_disabled)
+    generate_batch = st.button(
+        f"สร้าง ZIP ใหม่สำหรับ {export_count} ไฟล์" if has_package else
+        f"สร้าง ZIP สำหรับ {export_count} ไฟล์" if export_count else "สร้าง Batch ZIP",
+        type="secondary" if has_package else "primary", disabled=generate_disabled, key="generate_batch_zip",
+    )
+    if generate_batch and batch_analysis and not generate_disabled:
         set_active_tab("Export")
         block_reason = batch_zip_generation_block_reason(
             has_successful_files=bool(batch_analysis.successful_items),
@@ -1066,7 +983,7 @@ def render_batch_export(*, context: WorkflowContext) -> None:
                     ("Mapping Preset พร้อม", mapping_ready, "ใช้ Preset เดียวกันทุกไฟล์"),
                     ("Batch Analysis วิเคราะห์แล้ว", bool(batch_analysis and not batch_stale), ""),
                     ("กำหนด Peak ของไฟล์ที่สำเร็จแล้ว", peaks_ready, ""),
-                    ("output_stem ใช้งานได้", output_stems_valid, "ใช้เป็นชื่อโฟลเดอร์และชื่อรายงาน"),
+                    ("ชื่อไฟล์ส่งออกพร้อม", output_stems_valid, "ใช้เป็นชื่อโฟลเดอร์และชื่อรายงาน"),
                 ]
             )
     with st.expander("ตัวอย่างไฟล์ใน Batch ZIP", expanded=False):
@@ -1074,17 +991,17 @@ def render_batch_export(*, context: WorkflowContext) -> None:
             "\n".join(
                 [
                     "batch_summary.xlsx",
-                    "<output_stem>/report.xlsx",
-                    "<output_stem>/export_summary.txt",
-                    "<output_stem>/session.tmcproj.json",
-                    "<output_stem>/mapping.json",
-                    "<output_stem>/charts/",
+                    "…/<ชื่อไฟล์>_report.xlsx",
+                    "…/<ชื่อไฟล์>_export_summary.txt",
+                    "…/<ชื่อไฟล์>_session.tmcproj.json",
+                    "…/<ชื่อไฟล์>.mapping.json",
+                    "…/charts/",
                 ]
             ),
             language="text",
         )
         st.caption("Batch ZIP ไม่รวม raw input Excel files และไม่รวม local file paths")
-    if batch_result:
+    if has_package:
         fallback_rows = [
             row for row in batch_result.summary_rows
             if row.export_mode_requested == STANDARD_REPORT_EXPORT_MODE
@@ -1105,14 +1022,11 @@ def render_batch_export(*, context: WorkflowContext) -> None:
         with st.expander("ตัวอย่างไฟล์ใน Batch ZIP ล่าสุด", expanded=False):
             st.code("\n".join(batch_zip_contents_preview(batch_result.summary_rows)), language="text")
             st.caption("Batch ZIP ไม่รวม raw input Excel files และไม่รวม local file paths")
-        st.download_button(
+        download_slot.download_button(
             "ดาวน์โหลด Batch ZIP",
             data=download_buffer(batch_result.package_bytes),
             file_name=batch_package_filename(st.session_state.get("tmc_batch_preset_name") or batch_preset_name or "tmc_batch"),
             mime=BATCH_PACKAGE_MIME,
             key="download_batch_zip",
+            type="primary",
         )
-    elif not batch_analysis:
-        _render_empty_state("ยังส่งออก Batch ไม่ได้", "วิเคราะห์ Batch และกำหนด Peak ก่อนสร้าง ZIP")
-    elif not peaks_ready:
-        _render_alert(batch_zip_generation_block_reason(has_successful_files=True, peaks_ready=False, batch_stale=False), "warning")

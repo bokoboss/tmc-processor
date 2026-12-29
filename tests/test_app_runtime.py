@@ -76,6 +76,27 @@ def test_legacy_helper_lookup_and_monkeypatch_restore(imported_app, monkeypatch)
     assert app_shell._run_streamlit_app is original
 
 
+def test_deleting_a_forwarded_override_restores_dynamic_lookup(imported_app, monkeypatch):
+    exec(compile(ENTRYPOINT.read_text(encoding="utf-8"), str(ENTRYPOINT), "exec"), imported_app.__dict__)
+    original = app_shell._run_streamlit_app
+    try:
+        # A delegated helper has no local binding. pytest 9.2 removes the
+        # temporary module attribute when it undoes this kind of override.
+        assert "_run_streamlit_app" not in vars(imported_app)
+        outer, inner = object(), object()
+        imported_app._run_streamlit_app = outer
+        imported_app._run_streamlit_app = inner
+        assert app_shell._run_streamlit_app is inner
+        del imported_app._run_streamlit_app
+        assert app_shell._run_streamlit_app is original
+        assert "_run_streamlit_app" not in vars(imported_app)
+        with monkeypatch.context() as patch:
+            patch.setattr(app_shell, "_run_streamlit_app", outer)
+            assert imported_app._run_streamlit_app is outer
+    finally:
+        app_shell._run_streamlit_app = original
+
+
 def test_main_executes_run_then_stop_three_times_without_installing_facade(monkeypatch):
     module = types.ModuleType("__main__")
     monkeypatch.setitem(sys.modules, "__main__", module)

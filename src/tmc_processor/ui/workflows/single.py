@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from tmc_processor.ui.workflow_context import WorkflowContext
+from tmc_processor.ui.components.peak import check_search_windows, render_peak_selectors, render_search_windows
 from tmc_processor.ui.components.export import (
     SAFE_PNG_DESCRIPTION,
     SAFE_PNG_TITLE,
@@ -18,30 +19,22 @@ import streamlit as st
 
 def render_single_data(*, context: WorkflowContext) -> None:
     """Render the Single Data stage."""
-    _render_action_hint = context.operations._render_action_hint
     _render_section_header = context.operations._render_section_header
     direction_cols = context.direction_cols
     info_cols = context.info_cols
     report_cols = context.report_cols
     road_cols = context.road_cols
-    setup_left = context.setup_left
-    setup_right = context.setup_right
     uploaded_file = context.uploaded_file
 
-    _render_section_header("ข้อมูล", "อัปโหลดไฟล์ TMC และกรอกข้อมูลโครงการ")
-    if uploaded_file is None:
-        _render_action_hint("เริ่มจากอัปโหลดไฟล์ TMC Excel ด้านบน")
-    else:
+    if uploaded_file is not None:
         detected_sheets = context.detected_sheet_names or []
-        with st.container(border=True):
-            _render_section_header("ไฟล์ต้นทาง", uploaded_file.name)
-            st.caption(
-                f"พบ Sheet ทิศทาง {len(detected_sheets):,} รายการ: {', '.join(detected_sheets)}"
-                if detected_sheets else "ยังไม่พบ Sheet ทิศทางในไฟล์นี้"
-            )
+        st.caption(
+            f"พบชีตทิศทาง {len(detected_sheets):,} ชีต · {', '.join(detected_sheets)}"
+            if detected_sheets else "ยังไม่พบชีตทิศทางในไฟล์นี้"
+        )
 
     with st.container(border=True):
-        _render_section_header("ข้อมูลโครงการ", "ข้อมูลหลักสำหรับปกและหัวรายงาน")
+        _render_section_header("ข้อมูลสำหรับหัวรายงาน", "กรอกได้ตามต้องการ ชื่อจุดนับและจุดสำรวจเริ่มจากชื่อไฟล์และแก้ไขได้")
         report_cols = st.columns(2)
         project_name = report_cols[0].text_input("ชื่อโครงการ", key="project_name_input")
         tmc_id = report_cols[1].text_input("TMC ID", key="tmc_id_input")
@@ -102,13 +95,11 @@ def render_single_mapping(*, context: WorkflowContext) -> None:
     _mapping_workspace_counts = context.operations._mapping_workspace_counts
     _merge_mapping_editor_result = context.operations._merge_mapping_editor_result
     _movement_code_options_for_scheme = context.operations._movement_code_options_for_scheme
-    _render_action_hint = context.operations._render_action_hint
     _render_alert = context.operations._render_alert
     _render_basic_mapping_editor = context.operations._render_basic_mapping_editor
     _render_download_button = context.operations._render_download_button
     _render_empty_state = context.operations._render_empty_state
     _render_mapping_scheme_status = context.operations._render_mapping_scheme_status
-    _render_metric_strip = context.operations._render_metric_strip
     _render_section_header = context.operations._render_section_header
     _scheme_select_label = context.operations._scheme_select_label
     _set_current_mapping_scheme = context.operations._set_current_mapping_scheme
@@ -164,7 +155,6 @@ def render_single_mapping(*, context: WorkflowContext) -> None:
     preset_bytes = context.preset_bytes
     preset_info = context.preset_info
     preset_name_seed = context.preset_name_seed
-    preset_source = context.preset_source
     preset_upload_bytes = context.preset_upload_bytes
     preset_upload_identity = context.preset_upload_identity
     preview_summary = context.preview_summary
@@ -181,7 +171,7 @@ def render_single_mapping(*, context: WorkflowContext) -> None:
 
     _render_section_header(
         "Mapping",
-        "จับคู่ Sheet ต้นทางกับทิศทาง movement ก่อนวิเคราะห์",
+        "เปิด Mapping เดิมจาก Preset หรือ Excel หรือจับคู่ทิศทางเองด้านล่าง",
     )
     if uploaded_file is None:
         _render_empty_state(
@@ -202,17 +192,6 @@ def render_single_mapping(*, context: WorkflowContext) -> None:
             mapping_scheme = selected_scheme
             st.session_state["mapping_editor_version"] = int(st.session_state.get("mapping_editor_version", 0) or 0) + 1
         preset_name_seed = st.session_state.get("tmc_id_input") or st.session_state.get("tmc_title_input") or uploaded_file.name
-        preset_source = pd.DataFrame(st.session_state.get("mapping_table") or default_mapping.to_dict("records"))
-        preset_bytes = serialize_mapping_preset(
-            build_mapping_preset(
-                preset_source,
-                preset_name=str(preset_name_seed or "TMC Mapping Preset"),
-                movement_code_scheme=mapping_scheme,
-            )
-        )
-        st.session_state["tmc_mapping_preset_bytes"] = preset_bytes
-        st.session_state["tmc_mapping_preset_filename"] = safe_mapping_preset_filename(preset_name_seed)
-
         mapping_upload = st.session_state.get("mapping_upload")
         mapping_preset_upload = st.session_state.get("mapping_preset_upload")
         if mapping_upload is not None:
@@ -269,12 +248,9 @@ def render_single_mapping(*, context: WorkflowContext) -> None:
                 st.error(f"ไม่สามารถเปิด Mapping Preset ได้: {exc}")
         preset_info = st.session_state.get("tmc_mapping_preset_apply_info")
         if preset_info:
-            _render_alert("โหลด Mapping Preset สำเร็จ", "success")
-            _render_alert(
-                f"จับคู่ Sheet ได้ {preset_info.get('matched', 0)} รายการ; "
-                f"ยังต้องตรวจสอบ Sheet ที่พบใหม่ {preset_info.get('missing', 0)} รายการ; "
-                f"แถวจาก Preset ที่ไม่พบใน workbook นี้ {preset_info.get('extra', 0)} รายการ",
-                "info",
+            st.caption(
+                f"Preset ตรงกับ {preset_info.get('matched', 0)} ชีต  ·  ชีตใหม่ {preset_info.get('missing', 0)}"
+                f"  ·  ไม่พบในไฟล์นี้ {preset_info.get('extra', 0)}"
             )
         for warning_message in st.session_state.get("tmc_mapping_preset_warnings", []):
             _render_alert(warning_message, "warning")
@@ -301,38 +277,16 @@ def render_single_mapping(*, context: WorkflowContext) -> None:
             st.session_state["tmc_mapping_table_from_session"] = False
             if _mapping_source() == MAPPING_SOURCE_DEFAULT_PREVIEW:
                 _set_mapping_source(MAPPING_SOURCE_USER_EDITOR)
-        scheme_validation_issues = validate_mapping_scheme(default_mapping, mapping_scheme)
-        process_block_reason = _single_file_processing_block_reason(mapping_scheme)
-        mapping_issues = _single_file_mapping_issues(detected_sheet_names, default_mapping, mapping_scheme)
-        mapping_counts = _mapping_workspace_counts(default_mapping, detected_sheet_names)
-        for issue in scheme_validation_issues:
-            _render_alert(issue, "warning")
-        _render_metric_strip(
-            [
-                ("Sheet ที่พบ", mapping_counts["detected_sheets"], "sheet", "ตรวจจาก workbook", "พร้อม"),
-                ("Movement ที่จับคู่", mapping_counts["included"], "แถว", "รวมในรายงาน", "พร้อม" if mapping_counts["included"] else "ต้องตรวจสอบ"),
-                ("ยังไม่ใช้", mapping_counts["excluded"], "แถว", "ไม่รวมในรายงาน", "ข้อมูล"),
-                ("สถานะ Mapping", "พร้อม" if mapping_issues.empty else "ต้องตรวจสอบ", "", "ประมวลผลได้" if mapping_issues.empty else f"{len(mapping_issues):,} รายการ", "พร้อม" if mapping_issues.empty else "ต้องตรวจสอบ"),
-            ],
-            columns=4,
-        )
-
-        if process_block_reason:
-            _render_alert(process_block_reason, "warning")
-        elif not mapping_issues.empty or scheme_validation_issues:
-            _render_alert("กรุณาตรวจสอบ Mapping ก่อนประมวลผล", "warning")
-
-        for warning_message in mapping_control_warnings(default_mapping, mapping_scheme):
-            _render_alert(_thai_mapping_control_warning(warning_message), "warning")
+        status_slot = st.container()
+        reuse_slot = st.container()
         movement_code_options = _movement_code_options_for_scheme(default_mapping, mapping_scheme)
-        with st.expander("Sheet ทิศทางที่ตรวจพบ", expanded=False):
-            st.dataframe(preview_summary, width="stretch")
-        _render_section_header("ตาราง Mapping", "ตารางนี้เป็นข้อมูลหลักสำหรับการจับคู่ movement")
+        _render_section_header("จับคู่ทีละชีต", "เลือกรถมาจากทิศไหน และเลี้ยวหรือตรง เช่น เหนือ (N) วิ่งตรง ผ่านไปทางใต้")
         mapping_view = st.radio(
             "มุมมองตาราง Mapping",
             options=["Basic", "Advanced"],
             horizontal=True,
             key="mapping_editor_view_mode",
+            label_visibility="collapsed",
             help="Basic แสดงคอลัมน์ที่ใช้บ่อย ส่วน Advanced แสดงคอลัมน์เสริมและเชิงเทคนิค",
         )
         if mapping_view != "Basic":
@@ -384,71 +338,98 @@ def render_single_mapping(*, context: WorkflowContext) -> None:
                     st.rerun()
             else:
                 st.caption(f"Selected movement_code_scheme: {mapping_scheme}")
-        with st.expander("นำเข้า / ใช้ Mapping ซ้ำ", expanded=False):
-            st.caption("ใช้ Mapping Excel หรือ Mapping Preset เพื่อแก้ไขและนำค่ากลับมาใช้ซ้ำ")
-            mapping_excel_col, mapping_preset_col = st.columns(2)
-            with mapping_excel_col:
-                st.markdown("**Mapping Excel**")
-                st.caption("สำหรับกรอกหรือแก้ไข Mapping ด้วย Excel")
-                mapping_upload = st.file_uploader(
-                    "โหลดไฟล์ Mapping Excel",
-                    type=["xlsx", "xlsm", "xls"],
-                    key="mapping_upload",
-                )
-                _render_download_button(
-                    "ดาวน์โหลดเทมเพลต Mapping",
-                    mapping_to_excel_bytes(default_mapping, movement_code_scheme=mapping_scheme),
-                    "tmc_mapping_template.xlsx",
-                    EXCEL_MIME,
-                )
-            with mapping_preset_col:
-                st.markdown("**Mapping Preset**")
-                st.caption("สำหรับบันทึก Mapping ที่ตั้งค่าแล้วและนำกลับมาใช้ซ้ำในโปรแกรม")
-                mapping_preset_upload = st.file_uploader(
-                    "เปิด Mapping Preset",
-                    type=["json"],
-                    key="mapping_preset_upload",
-                )
-                st.download_button(
-                    "ดาวน์โหลด Mapping Preset",
-                    data=download_buffer(preset_bytes),
-                    file_name=st.session_state["tmc_mapping_preset_filename"],
-                    mime=MAPPING_PRESET_MIME,
-                    key="download_mapping_preset",
-                )
+        _sync_single_workflow_from_state(
+            source_bytes=file_bytes,
+            source_file_name=uploaded_file.name,
+            export_mode=export_mode,
+        )
+        mapping_ready = context.operations._workflow_state_for_mode(context.operations.WORKFLOW_SINGLE_MODE).readiness.mapping
+        mapping_issues = _single_file_mapping_issues(detected_sheet_names, mapping, mapping_scheme)
+        scheme_validation_issues = validate_mapping_scheme(mapping, mapping_scheme)
+        pending = list(dict.fromkeys(name for name in mapping_issues["raw_sheet"] if name))
+        included = set(mapping.loc[mapping["include_in_report"], "raw_sheet"])
+        required = [name for name in detected_sheet_names if name in included or name in pending]
+        matched = sum(name not in pending for name in required)
+        with status_slot:
+            message = f"จับคู่ครบ {matched}/{len(required)} ชีต  ·  รวมในรายงาน {mapping_counts['included']} แถว"
+            if mapping_counts["excluded"]:
+                message += f"  ·  ไม่รวม {mapping_counts['excluded']} แถว"
+            if pending:
+                message += f"  ·  ยังขาด {', '.join(pending)}"
+            _render_alert(message, "success" if mapping_ready else "warning")
+            if pending and use_basic_controls:
+                indices = editor_frame.index[editor_frame["raw_sheet"] == pending[0]]
+                if len(indices):
+                    st.markdown(f"[ไปที่ชีตแรกที่ยังขาด ↓](#tmc-sheet-{indices[0]})")
+            for issue in scheme_validation_issues:
+                _render_alert(issue, "warning")
+            process_block_reason = _single_file_processing_block_reason(mapping_scheme)
+            if process_block_reason:
+                _render_alert(process_block_reason, "warning")
+            for warning_message in mapping_control_warnings(mapping, mapping_scheme):
+                _render_alert(_thai_mapping_control_warning(warning_message), "warning")
+        with reuse_slot:
+            preset_bytes = serialize_mapping_preset(build_mapping_preset(
+                mapping, preset_name=str(preset_name_seed or "TMC Mapping Preset"), movement_code_scheme=mapping_scheme,
+            ))
+            st.session_state["tmc_mapping_preset_bytes"] = preset_bytes
+            st.session_state["tmc_mapping_preset_filename"] = safe_mapping_preset_filename(preset_name_seed)
+            with st.expander("นำเข้า / ใช้ Mapping ซ้ำ", expanded=False):
+                st.caption("ใช้ Mapping Excel หรือ Mapping Preset เพื่อแก้ไขและนำค่ากลับมาใช้ซ้ำ")
+                mapping_excel_col, mapping_preset_col = st.columns(2)
+                with mapping_excel_col:
+                    st.markdown("**Mapping Excel**")
+                    st.caption("สำหรับกรอกหรือแก้ไข Mapping ด้วย Excel")
+                    mapping_upload = st.file_uploader(
+                        "โหลดไฟล์ Mapping Excel",
+                        type=["xlsx", "xlsm", "xls"],
+                        key="mapping_upload",
+                    )
+                    _render_download_button(
+                        "ดาวน์โหลดเทมเพลต Mapping",
+                        mapping_to_excel_bytes(mapping, movement_code_scheme=mapping_scheme),
+                        "tmc_mapping_template.xlsx",
+                        EXCEL_MIME,
+                    )
+                with mapping_preset_col:
+                    st.markdown("**Mapping Preset**")
+                    st.caption("สำหรับบันทึก Mapping ที่ตั้งค่าแล้วและนำกลับมาใช้ซ้ำในโปรแกรม")
+                    mapping_preset_upload = st.file_uploader(
+                        "เปิด Mapping Preset",
+                        type=["json"],
+                        key="mapping_preset_upload",
+                    )
+                    st.download_button(
+                        "ดาวน์โหลด Mapping Preset",
+                        data=download_buffer(preset_bytes),
+                        file_name=st.session_state["tmc_mapping_preset_filename"],
+                        mime=MAPPING_PRESET_MIME,
+                        key="download_mapping_preset",
+                    )
+
         aggregation_preview = _mapping_aggregation_preview(mapping)
         if not aggregation_preview.empty:
-            _render_alert("พบ movement ที่รวมจากหลาย source stream", "info")
-            with st.expander("Audit: movement ที่รวมจากหลาย source stream", expanded=False):
+            for code in aggregation_preview["output_movement_code"]:
+                sources = mapping.loc[mapping["include_in_report"] & mapping["movement_code"].eq(code), "raw_sheet"]
+                _render_alert(f"รวม {', '.join(sources.astype(str))} เป็น {code}", "info")
+            with st.expander("รายละเอียดการรวม Movement", expanded=False):
                 st.dataframe(aggregation_preview, width="stretch", hide_index=True)
                 for aggregation_message in movement_aggregation_messages(mapping):
                     st.caption(_thai_aggregation_message(aggregation_message))
-
-        mapping_scheme = _current_mapping_scheme()
-        scheme_validation_issues = validate_mapping_scheme(mapping, mapping_scheme)
-        process_block_reason = _single_file_processing_block_reason(mapping_scheme)
-        mapping_issues = _single_file_mapping_issues(detected_sheet_names, mapping, mapping_scheme)
-        if not mapping_issues.empty or scheme_validation_issues:
-            with st.expander("รายการที่ต้องตรวจสอบ", expanded=True):
-                st.dataframe(_mapping_issue_display(mapping_issues), width="stretch")
+        if not mapping_issues.empty:
+            with st.expander("รายละเอียดรายการที่ต้องตรวจสอบ", expanded=False):
+                st.dataframe(_mapping_issue_display(mapping_issues), width="stretch", hide_index=True)
         if mapping_counts["blank_source_stream"]:
-            _render_alert(f"พบ source_stream ว่าง {mapping_counts['blank_source_stream']:,} แถว ระบบจะใช้ค่าเริ่มต้นตามพฤติกรรมเดิมเมื่อรวมข้อมูล", "info")
-        if mapping_counts["excluded"]:
-            _render_alert(f"มีแถวที่ไม่แสดงในรายงาน {mapping_counts['excluded']:,} แถว", "info")
+            _render_alert(f"ใช้ค่าแหล่งข้อมูลเริ่มต้นกับ {mapping_counts['blank_source_stream']:,} แถวที่ไม่ได้ระบุ", "info")
+        with st.expander("Sheet ทิศทางที่ตรวจพบ", expanded=False):
+            st.dataframe(preview_summary, width="stretch")
 
-        _sync_single_workflow_from_state(
-            source_bytes=file_bytes if uploaded_file is not None else None,
-            source_file_name=uploaded_file.name if uploaded_file is not None else None,
-            export_mode=export_mode,
-        )
+
 def render_single_analyze(*, context: WorkflowContext) -> None:
     """Render the Single Analyze stage."""
-    AM_WINDOW = context.operations.AM_WINDOW
     DEFAULT_PEAK_MODE = context.operations.DEFAULT_PEAK_MODE
-    PM_WINDOW = context.operations.PM_WINDOW
     WORKFLOW_SINGLE_MODE = context.operations.WORKFLOW_SINGLE_MODE
     WorkflowReadiness = context.operations.WorkflowReadiness
-    _coerce_setup_time = context.operations._coerce_setup_time
     _confirmed_peaks_from_state = context.operations._confirmed_peaks_from_state
     _current_mapping_scheme = context.operations._current_mapping_scheme
     _flash_and_rerun = context.operations._flash_and_rerun
@@ -466,7 +447,6 @@ def render_single_analyze(*, context: WorkflowContext) -> None:
     _single_file_processing_block_reason = context.operations._single_file_processing_block_reason
     _single_workflow_revisions = context.operations._single_workflow_revisions
     _sync_workflow_after_pce_editor = context.operations._sync_workflow_after_pce_editor
-    _time_from_text = context.operations._time_from_text
     _workflow_state_for_mode = context.operations._workflow_state_for_mode
     analysis_block_reason = context.analysis_block_reason
     analysis_ready = context.analysis_ready
@@ -486,24 +466,20 @@ def render_single_analyze(*, context: WorkflowContext) -> None:
     parsed = context.parsed
     parsed_details = context.parsed_details
     peak_mode = context.peak_mode
-    peak_mode_default = context.peak_mode_default
     peak_windows = context.peak_windows
     period_cols = context.period_cols
     process_block_reason = context.process_block_reason
     processed_revisions = context.processed_revisions
     raw_sheets = context.raw_sheets
     result = context.result
-    scheme_validation_issues = context.scheme_validation_issues
     selected_pce_factors = context.selected_pce_factors
     set_active_tab = context.operations.set_active_tab
     setup = context.setup
     uploaded_file = context.uploaded_file
-    validate_mapping_scheme = context.operations.validate_mapping_scheme
     workflow_state = context.workflow_state
 
     _render_section_header("วิเคราะห์", "กำหนดค่าการวิเคราะห์และตรวจสิ่งที่ต้องแก้ก่อนเริ่ม")
     mapping_scheme = _current_mapping_scheme()
-    scheme_validation_issues = validate_mapping_scheme(mapping, mapping_scheme)
     mapping_issues = _single_file_mapping_issues(detected_sheet_names, mapping, mapping_scheme)
     process_block_reason = _single_file_processing_block_reason(mapping_scheme)
     workflow_state = _workflow_state_for_mode(WORKFLOW_SINGLE_MODE)
@@ -513,10 +489,17 @@ def render_single_analyze(*, context: WorkflowContext) -> None:
     )
     _render_readiness_checklist(
         [
-            ("Source workbook", uploaded_file is not None, uploaded_file.name if uploaded_file is not None else "Upload in Data"),
-            ("Mapping", mapping_issues.empty and not scheme_validation_issues and not process_block_reason, "Ready" if mapping_issues.empty and not scheme_validation_issues and not process_block_reason else "Fix Mapping first"),
+            ("ไฟล์ต้นทาง", uploaded_file is not None, uploaded_file.name if uploaded_file is not None else "อัปโหลดในขั้น Data"),
+            ("Mapping", context.mapping_ready, "พร้อมวิเคราะห์" if context.mapping_ready else "ตรวจการจับคู่ชีต"),
         ]
     )
+    if not context.mapping_ready:
+        pending = [sheet for sheet in mapping_issues["raw_sheet"].unique() if sheet]
+        destination = "Mapping" if uploaded_file and detected_sheet_names else "Data"
+        label = f"กลับไปแก้ Mapping · {pending[0]}" if pending and destination == "Mapping" else f"กลับไปขั้น {destination}"
+        if st.button(label, key=f"return_to_{destination.lower()}"):
+            set_active_tab(destination)
+            st.rerun()
     if analysis_stale:
         _render_alert("ค่าการวิเคราะห์เปลี่ยน กรุณาวิเคราะห์ TMC ใหม่", "warning")
 
@@ -524,32 +507,7 @@ def render_single_analyze(*, context: WorkflowContext) -> None:
         _render_section_header("ช่วงเวลาค้นหา Peak", "กำหนดช่วง AM และ PM ก่อนประมวลผล")
         peak_mode = DEFAULT_PEAK_MODE
         st.session_state["peak_mode_select"] = DEFAULT_PEAK_MODE
-        period_cols = st.columns(4)
-        am_peak_window_start = period_cols[0].time_input(
-            "AM window start",
-            value=_coerce_setup_time(st.session_state["am_peak_window_start_input"], _time_from_text(AM_WINDOW[0])),
-            step=900,
-            key="am_peak_window_start_input",
-        )
-        am_peak_window_end = period_cols[1].time_input(
-            "AM window end",
-            value=_coerce_setup_time(st.session_state["am_peak_window_end_input"], _time_from_text(AM_WINDOW[1])),
-            step=900,
-            key="am_peak_window_end_input",
-        )
-        pm_peak_window_start = period_cols[2].time_input(
-            "PM window start",
-            value=_coerce_setup_time(st.session_state["pm_peak_window_start_input"], _time_from_text(PM_WINDOW[0])),
-            step=900,
-            key="pm_peak_window_start_input",
-        )
-        pm_peak_window_end = period_cols[3].time_input(
-            "PM window end",
-            value=_coerce_setup_time(st.session_state["pm_peak_window_end_input"], _time_from_text(PM_WINDOW[1])),
-            step=900,
-            key="pm_peak_window_end_input",
-        )
-        st.caption("Peak Hour ใช้ช่วงเต็มชั่วโมง เช่น 08:00–09:00 รวมข้อมูล 15 นาที 4 ช่วง ภายในหน้าต่าง AM/PM")
+        render_search_windows()
         selected_pce_factors = _render_pce_factor_editor()
         _sync_workflow_after_pce_editor(
             is_single_file_mode=True,
@@ -558,7 +516,7 @@ def render_single_analyze(*, context: WorkflowContext) -> None:
             export_mode=export_mode,
         )
         has_overrides, override_text = _pce_override_summary(selected_pce_factors)
-        _render_status_chip("User-adjusted PCE" if has_overrides else "Default PCE factors", "warning" if has_overrides else "success")
+        _render_status_chip("ปรับค่า PCE แล้ว" if has_overrides else "ใช้ค่า PCE มาตรฐาน", "warning" if has_overrides else "success")
         if has_overrides:
             st.caption(override_text)
 
@@ -569,26 +527,27 @@ def render_single_analyze(*, context: WorkflowContext) -> None:
         "AM": (setup["am_peak_window_start"], setup["am_peak_window_end"]),
         "PM": (setup["pm_peak_window_start"], setup["pm_peak_window_end"]),
     }
+    windows_ready = check_search_windows(peak_windows)
 
     analysis_block_reason = ""
     if uploaded_file is None:
         analysis_block_reason = "อัปโหลดไฟล์ต้นทางในขั้น Data ก่อน"
     elif process_block_reason:
         analysis_block_reason = process_block_reason
-    elif not mapping_issues.empty or scheme_validation_issues:
+    elif not context.mapping_ready:
         analysis_block_reason = "แก้รายการ Mapping ที่ต้องตรวจสอบก่อนวิเคราะห์"
     if analysis_block_reason:
         _render_action_hint(analysis_block_reason)
     analyze_tmc = st.button(
         "วิเคราะห์ TMC",
         type="primary",
-        disabled=bool(analysis_block_reason),
+        disabled=bool(analysis_block_reason) or not windows_ready,
         key="analyze_tmc_stage",
     )
-    if analyze_tmc:
+    if analyze_tmc and windows_ready:
         try:
             raw_sheets = {name: parsed.data for name, parsed in parsed_details.items()}
-            with st.spinner("Analyzing TMC..."):
+            with st.spinner("กำลังวิเคราะห์ TMC..."):
                 result = _process_single_file_for_ui(
                     raw_sheets=raw_sheets,
                     mapping=mapping,
@@ -628,14 +587,16 @@ def render_single_analyze(*, context: WorkflowContext) -> None:
                 processed_revisions,
                 WorkflowReadiness(
                     source=uploaded_file is not None,
-                    mapping=bool(mapping.to_dict("records")),
+                    mapping=context.mapping_ready,
                     analysis=True,
                     review=bool(_single_effective_peak_state().get("ready")),
                     export=False,
                 ),
             )
             set_active_tab("Review")
-            _flash_and_rerun("Analyze TMC completed. Review the AM/PM Peak result next.")
+            _flash_and_rerun("วิเคราะห์ TMC แล้ว ตรวจและยืนยันช่วง Peak เพื่อส่งออก")
+
+
 def render_single_review(*, context: WorkflowContext) -> None:
     """Render the Single Review stage."""
     DEFAULT_TEMPLATE_MAP_PATH = context.operations.DEFAULT_TEMPLATE_MAP_PATH
@@ -644,14 +605,11 @@ def render_single_review(*, context: WorkflowContext) -> None:
     TEMPLATE_VERSION = context.operations.TEMPLATE_VERSION
     _confirm_single_peak_review = context.operations._confirm_single_peak_review
     _confirmed_peaks_from_state = context.operations._confirmed_peaks_from_state
-    _flash_and_rerun = context.operations._flash_and_rerun
     _format_display_columns = context.operations._format_display_columns
     _hourly_interval_options = context.operations._hourly_interval_options
     _interval_total_pcu = context.operations._interval_total_pcu
     _is_v2_result = context.operations._is_v2_result
     _peak_period_text = context.operations._peak_period_text
-    _peak_value_payload = context.operations._peak_value_payload
-    _peak_values_complete = context.operations._peak_values_complete
     _qc_display_frame = context.operations._qc_display_frame
     _qc_severity_counts = context.operations._qc_severity_counts
     _render_action_hint = context.operations._render_action_hint
@@ -664,206 +622,106 @@ def render_single_review(*, context: WorkflowContext) -> None:
     _render_qc_status = context.operations._render_qc_status
     _render_section_header = context.operations._render_section_header
     _render_template_audit_notes = context.operations._render_template_audit_notes
-    _selected_interval = context.operations._selected_interval
     _sync_single_workflow_from_state = context.operations._sync_single_workflow_from_state
     _v2_movement_code_reference_frame = context.operations._v2_movement_code_reference_frame
-    am_default = context.am_default
-    am_end = context.am_end
-    am_index = context.am_index
-    am_pcu = context.am_pcu
-    am_peak_label = context.am_peak_label
-    am_start = context.am_start
     audit_frame = context.audit_frame
     build_v2_movement_diagram_data = context.operations.build_v2_movement_diagram_data
-    confirm_cols = context.confirm_cols
-    confirm_review = context.confirm_review
-    confirmed_am_end = context.confirmed_am_end
-    confirmed_am_label = context.confirmed_am_label
-    confirmed_am_start = context.confirmed_am_start
-    confirmed_pm_end = context.confirmed_pm_end
-    confirmed_pm_label = context.confirmed_pm_label
-    confirmed_pm_start = context.confirmed_pm_start
     debug = context.debug
     diagram_data = context.diagram_data
-    draft_confirmed = context.draft_confirmed
     excel_com_status = context.excel_com_status
     export_mode = context.export_mode
     file_bytes = context.file_bytes
     format_count = context.operations.format_count
     format_pcu = context.operations.format_pcu
     hourly_movement = context.hourly_movement
-    interval_options = context.interval_options
     label = context.label
-    loaded_am_label = context.loaded_am_label
-    loaded_confirmed_peaks = context.loaded_confirmed_peaks
-    loaded_pm_label = context.loaded_pm_label
     mapping_df = context.mapping_df
     movement_aggregation_audit = context.operations.movement_aggregation_audit
-    option_labels = context.option_labels
     output = context.output
     parsed = context.parsed
     parsed_details = context.parsed_details
     pce_results_stale = context.pce_results_stale
     peak_display = context.peak_display
-    pm_default = context.pm_default
-    pm_end = context.pm_end
-    pm_index = context.pm_index
-    pm_pcu = context.pm_pcu
-    pm_peak_label = context.pm_peak_label
-    pm_start = context.pm_start
     preview = context.preview
     preview_summary = context.preview_summary
     previews = context.previews
-    previous_confirmed_state = context.previous_confirmed_state
     qc_counts = context.qc_counts
     qc_display = context.qc_display
     result = context.result
     sheet_name = context.sheet_name
-    total_qc = context.total_qc
     uploaded_file = context.uploaded_file
     value = context.value
 
-    _render_section_header("ตรวจ Peak", "ตรวจสอบรูปแบบปริมาณจราจรรายชั่วโมง และกำหนดช่วง AM/PM Peak สำหรับใช้ในรายงาน")
     if pce_results_stale:
-        _render_alert("ค่า PCE เปลี่ยนหลังจากประมวลผลแล้ว กรุณาประมวลผลใหม่ก่อนตรวจ Peak หรือส่งออกรายงาน", "warning")
+        _render_alert("ข้อมูลหรือการตั้งค่าเปลี่ยนแล้ว กรุณาวิเคราะห์ใหม่ก่อนตรวจ Peak หรือส่งออก", "warning")
     if result is None:
-        _render_empty_state(
-            "กรุณาประมวลผลข้อมูลก่อนตรวจ Peak",
-            "เมื่อประมวลผลแล้ว ระบบจะแสดงกราฟ PCU รายชั่วโมงและตัวเลือกยืนยัน AM/PM Peak",
-        )
+        _render_empty_state("กรุณาประมวลผลข้อมูลก่อนตรวจ Peak", "ไปขั้น Analyze เพื่อวิเคราะห์ข้อมูลและตรวจช่วง AM/PM")
+        if st.button("กลับไปวิเคราะห์", key="review_to_analyze"):
+            context.operations.set_active_tab("Analyze")
+            st.rerun()
     else:
-        am_start, am_end, am_pcu = _peak_period_text(result.peaks, "AM")
-        pm_start, pm_end, pm_pcu = _peak_period_text(result.peaks, "PM")
-        _render_section_header("กราฟ PCU รายชั่วโมง", "ตรวจแนวโน้มปริมาณรวมก่อนเลือกช่วง Peak ที่ใช้เป็นค่าหลัก")
-        _render_hourly_pcu_line_chart(
-            hourly_movement,
-            f"{am_start}-{am_end}" if am_start and am_end else "",
-            f"{pm_start}-{pm_end}" if pm_start and pm_end else "",
+        _render_section_header("ตรวจ Peak", "ตรวจ QC และกราฟรายชั่วโมง แล้วเลือกช่วง AM และ PM ที่จะใช้ในรายงาน")
+        qc_counts = _qc_severity_counts(result.qc)
+        qc_summary = (f"QC ผิดพลาด {qc_counts['error']:,}  ·  เตือน {qc_counts['warning']:,}"
+                      f"  ·  ข้อมูล {qc_counts['info']:,}")
+        if qc_counts["error"] or qc_counts["warning"]:
+            _render_alert(qc_summary + "  ·  ตรวจรายละเอียดก่อนยืนยัน", "error" if qc_counts["error"] else "warning")
+        else:
+            st.caption(qc_summary)
+        qc_display = _qc_display_frame(result.qc, thai_labels=True)
+        if not qc_display.empty:
+            with st.expander("รายละเอียด QC", expanded=bool(qc_counts["error"])):
+                st.dataframe(qc_display, width="stretch", hide_index=True)
+
+        suggested = {}
+        for period in ("AM", "PM"):
+            start, end, _ = _peak_period_text(result.peaks, period)
+            suggested[period] = f"{start}-{end}" if start and end else ""
+        confirmed = _confirmed_peaks_from_state()
+        defaults = {
+            period.upper(): f"{confirmed[f'{period}_peak_start']}-{confirmed[f'{period}_peak_end']}"
+            for period in ("am", "pm") if confirmed.get(f"{period}_peak_start")
+        }
+        _render_hourly_pcu_line_chart(hourly_movement, defaults.get("AM", suggested["AM"]), defaults.get("PM", suggested["PM"]))
+        choices = render_peak_selectors(
+            labels=[label for label, _, _ in _hourly_interval_options(hourly_movement, result.peaks)],
+            windows=context.peak_windows,
+            suggested=suggested,
+            defaults=defaults,
+            keys={"AM": "am_peak_period_select", "PM": "pm_peak_period_select"},
+            pcu=lambda label: _interval_total_pcu(hourly_movement, label),
+            render_card=_render_peak_card,
         )
-
-        interval_options = _hourly_interval_options(hourly_movement, result.peaks)
-        if interval_options:
-            option_labels = [label for label, _, _ in interval_options]
-            am_default = f"{am_start}-{am_end}" if am_start and am_end else option_labels[0]
-            pm_default = f"{pm_start}-{pm_end}" if pm_start and pm_end else option_labels[min(1, len(option_labels) - 1)]
-            loaded_confirmed_peaks = st.session_state.get("tmc_loaded_confirmed_peaks") or {}
-            loaded_am_label = f"{loaded_confirmed_peaks.get('am_peak_start', '')}-{loaded_confirmed_peaks.get('am_peak_end', '')}".strip("-")
-            loaded_pm_label = f"{loaded_confirmed_peaks.get('pm_peak_start', '')}-{loaded_confirmed_peaks.get('pm_peak_end', '')}".strip("-")
-            if loaded_am_label in option_labels and not st.session_state.get("am_peak_period_select"):
-                am_default = loaded_am_label
-            if loaded_pm_label in option_labels and not st.session_state.get("pm_peak_period_select"):
-                pm_default = loaded_pm_label
-            am_index = option_labels.index(am_default) if am_default in option_labels else 0
-            pm_index = option_labels.index(pm_default) if pm_default in option_labels else min(1, len(option_labels) - 1)
-
-            _render_section_header(
-                "กำหนดช่วง Peak",
-                "ระบบตรวจจับอัตโนมัติเป็นค่าแนะนำ ผู้ตรวจกำหนดช่วงที่จะใช้ในรายงาน",
-            )
-            confirm_cols = st.columns(2)
-            with confirm_cols[0]:
-                _render_peak_card("AM Peak · ระบบตรวจจับอัตโนมัติ", f"{am_start}-{am_end}" if am_start and am_end else "", am_pcu, "auto_suggested")
-                am_peak_label = st.selectbox("ช่วงที่กำหนด AM", option_labels, index=am_index, key="am_peak_period_select")
-            with confirm_cols[1]:
-                _render_peak_card("PM Peak · ระบบตรวจจับอัตโนมัติ", f"{pm_start}-{pm_end}" if pm_start and pm_end else "", pm_pcu, "auto_suggested")
-                pm_peak_label = st.selectbox("ช่วงที่กำหนด PM", option_labels, index=pm_index, key="pm_peak_period_select")
-            confirmed_am_start, confirmed_am_end = _selected_interval(interval_options, am_peak_label)
-            confirmed_pm_start, confirmed_pm_end = _selected_interval(interval_options, pm_peak_label)
-            draft_confirmed = (confirmed_am_start, confirmed_am_end, confirmed_pm_start, confirmed_pm_end)
-            previous_confirmed_state = _peak_value_payload(_confirmed_peaks_from_state())
-            if _peak_values_complete(previous_confirmed_state):
-                draft_changed = draft_confirmed != (
-                    previous_confirmed_state.get("am_peak_start"),
-                    previous_confirmed_state.get("am_peak_end"),
-                    previous_confirmed_state.get("pm_peak_start"),
-                    previous_confirmed_state.get("pm_peak_end"),
+        if choices:
+            if defaults:
+                used = "  ·  ".join(
+                    f"{period} {label} ({_interval_total_pcu(hourly_movement, label)} PCU)"
+                    for period, label in defaults.items()
                 )
-                _render_alert(
-                    "มีการเปลี่ยนช่วง Peak แต่ยังไม่ได้ยืนยัน" if draft_changed else "ยืนยันช่วง Peak แล้ว",
-                    "warning" if draft_changed else "success",
-                )
+                if choices != defaults:
+                    _render_alert(f"มีการเปลี่ยนช่วง Peak แต่ยังไม่ได้ยืนยัน รายงานยังใช้ {used}", "warning")
+                else:
+                    _render_alert(f"ยืนยันช่วง Peak แล้ว  ·  {used}", "success")
             else:
                 _render_alert("ช่วง Peak ที่ระบบแนะนำยังเป็นค่าร่าง กรุณาตรวจสอบและยืนยันก่อนส่งออก", "info")
-            confirm_review = st.button(
+            if choices != defaults and st.button(
                 "ยืนยันช่วง Peak",
                 type="primary",
-                disabled=not all(draft_confirmed),
+                disabled=not all(choices.values()),
                 key="confirm_single_peak_review",
-            )
-            if confirm_review:
-                _confirm_single_peak_review(
-                    (confirmed_am_start, confirmed_am_end),
-                    (confirmed_pm_start, confirmed_pm_end),
-                )
+            ):
+                _confirm_single_peak_review(tuple(choices["AM"].split("-")), tuple(choices["PM"].split("-")))
                 _sync_single_workflow_from_state(
                     source_bytes=file_bytes if uploaded_file is not None else None,
                     source_file_name=uploaded_file.name if uploaded_file is not None else None,
                     export_mode=export_mode,
                 )
-                _flash_and_rerun("ยืนยันช่วง Peak แล้ว")
-            confirmed_am_start = previous_confirmed_state.get("am_peak_start", "")
-            confirmed_am_end = previous_confirmed_state.get("am_peak_end", "")
-            confirmed_pm_start = previous_confirmed_state.get("pm_peak_start", "")
-            confirmed_pm_end = previous_confirmed_state.get("pm_peak_end", "")
-            confirmed_am_label = f"{confirmed_am_start}-{confirmed_am_end}" if confirmed_am_start and confirmed_am_end else ""
-            confirmed_pm_label = f"{confirmed_pm_start}-{confirmed_pm_end}" if confirmed_pm_start and confirmed_pm_end else ""
-            _render_metric_strip(
-                [
-                    ("AM Peak", confirmed_am_label or "-", "", "ช่วงที่กำหนด", "ยืนยันแล้ว" if confirmed_am_label else "รอตรวจสอบ"),
-                    ("PM Peak", confirmed_pm_label or "-", "", "ช่วงที่กำหนด", "ยืนยันแล้ว" if confirmed_pm_label else "รอตรวจสอบ"),
-                    ("AM PCU", _interval_total_pcu(hourly_movement, confirmed_am_label) or am_pcu or "-", "PCU", "Peak PCU"),
-                    ("PM PCU", _interval_total_pcu(hourly_movement, confirmed_pm_label) or pm_pcu or "-", "PCU", "Peak PCU"),
-                ],
-                columns=4,
-            )
-            _render_action_hint("ใช้ช่วงนี้เป็นค่าหลักสำหรับรายงาน")
-            if not all([confirmed_am_start, confirmed_am_end, confirmed_pm_start, confirmed_pm_end]):
-                _render_alert("กรุณากำหนด AM Peak และ PM Peak ก่อนส่งออก", "warning")
-        else:
-            _render_alert("ไม่มีช่วงเวลารายชั่วโมงสำหรับกำหนด Peak", "warning")
+                st.rerun()
+        elif st.button("แก้ช่วงเวลาใน Analyze", key="review_fix_windows"):
+            context.operations.set_active_tab("Analyze")
+            st.rerun()
 
-
-    _render_section_header(
-        "ตรวจสอบข้อมูล",
-        "ตรวจสอบ QC, ข้อมูลที่ประมวลผลแล้ว และรายการ Audit ก่อนนำผลไปใช้ในรายงาน",
-    )
-    if result is None:
-        _render_empty_state(
-            "กรุณาประมวลผลข้อมูลก่อนตรวจสอบรายละเอียด",
-            "QC, ตารางข้อมูล และรายการ Audit จะแสดงหลังมีผลประมวลผลแล้ว",
-        )
-    else:
-        qc_counts = _qc_severity_counts(result.qc)
-        total_qc = sum(qc_counts.values())
-        _render_metric_strip(
-            [
-                ("QC ผิดพลาด", f"{qc_counts['error']:,}", "รายการ", "", "error" if qc_counts["error"] else "พร้อม"),
-                ("QC เตือน", f"{qc_counts['warning']:,}", "รายการ", "", "warning" if qc_counts["warning"] else "พร้อม"),
-                ("QC ข้อมูล", f"{qc_counts['info']:,}", "รายการ", "", "info" if qc_counts["info"] else "พร้อม"),
-                ("QC รวม", f"{total_qc:,}", "รายการ", "", "พร้อม" if not total_qc else "ต้องตรวจ"),
-            ],
-            columns=4,
-        )
-        if qc_counts["error"]:
-            _render_alert("พบ QC error กรุณาตรวจรายละเอียดก่อนส่งออก", "error")
-        elif qc_counts["warning"]:
-            _render_alert("พบ QC warning ยังส่งออกได้ แต่ควรตรวจหมายเหตุก่อน", "warning")
-        elif qc_counts["info"]:
-            _render_alert("มีหมายเหตุ QC info สำหรับตรวจสอบ", "info")
-        else:
-            _render_alert("ไม่พบประเด็น QC", "success")
-
-        _render_section_header("รายละเอียด QC", "รายการตรวจสอบที่ใช้ประกอบการพิจารณาก่อนส่งออกรายงาน")
-        qc_display = _qc_display_frame(result.qc, thai_labels=True)
-        if qc_display.empty:
-            _render_alert("ไม่พบรายการ QC ที่ต้องตรวจสอบ", "success")
-        elif len(qc_display) > 25:
-            st.dataframe(qc_display.head(25), width="stretch", hide_index=True)
-            with st.expander("รายการ QC ทั้งหมด", expanded=False):
-                st.dataframe(qc_display, width="stretch", hide_index=True)
-        else:
-            st.dataframe(qc_display, width="stretch", hide_index=True)
-
+        context.operations._render_next_stage_cta(context.operations.WORKFLOW_SINGLE_MODE, "Review")
         with st.expander("รายละเอียดทางเทคนิค", expanded=False):
             _render_section_header("สรุปทางเทคนิค", "แสดงเฉพาะค่าที่มีจากผลประมวลผลปัจจุบัน")
             _render_metric_strip(
@@ -916,7 +774,7 @@ def render_single_review(*, context: WorkflowContext) -> None:
                 st.dataframe(preview_summary, width="stretch")
                 for sheet_name, preview in previews.items():
                     st.markdown(f"**{sheet_name}**")
-                    st.dataframe(preview, width="stretch")
+                    st.dataframe(preview.astype("string"), width="stretch")
                 for sheet_name, parsed in parsed_details.items():
                     debug = parsed.debug
                     st.markdown(f"**Parser: {sheet_name}**")
@@ -950,6 +808,8 @@ def render_single_review(*, context: WorkflowContext) -> None:
                 _render_action_hint("ยังไม่มี metadata การส่งออกในรอบนี้")
             _render_template_audit_notes()
             _render_excel_com_status(excel_com_status)
+
+
 def render_single_export(*, context: WorkflowContext) -> None:
     """Render the Single Export stage."""
     DEFAULT_TEMPLATE_MAP_PATH = context.operations.DEFAULT_TEMPLATE_MAP_PATH
@@ -971,7 +831,6 @@ def render_single_export(*, context: WorkflowContext) -> None:
     STANDARD_REPORT_EXPORT_MODE = context.operations.STANDARD_REPORT_EXPORT_MODE
     application_assess_standard_peak_binding = context.operations.application_assess_standard_peak_binding
     TEMPLATE_VERSION = context.operations.TEMPLATE_VERSION
-    V2_EXCEL_TEMPLATE_MODE_BLOCK_MESSAGE = context.operations.V2_EXCEL_TEMPLATE_MODE_BLOCK_MESSAGE
     _apply_standard_single_export_mode = context.operations._apply_standard_single_export_mode
     _build_session_from_state = context.operations._build_session_from_state
     _coerce_export_mode = context.operations._coerce_export_mode
@@ -985,7 +844,6 @@ def render_single_export(*, context: WorkflowContext) -> None:
     _render_alert = context.operations._render_alert
     _render_download_button = context.operations._render_download_button
     _render_effective_peak_export_confirmation = context.operations._render_effective_peak_export_confirmation
-    _render_empty_state = context.operations._render_empty_state
     _render_excel_com_status = context.operations._render_excel_com_status
     _render_qc_status = context.operations._render_qc_status
     _render_readiness_checklist = context.operations._render_readiness_checklist
@@ -1012,7 +870,6 @@ def render_single_export(*, context: WorkflowContext) -> None:
     create_v2_generated_export_package_zip = context.operations.create_v2_generated_export_package_zip
     detected_sheet_names = context.detected_sheet_names
     diagram_png = context.diagram_png
-    download_buffer = context.operations.download_buffer
     east_label = context.east_label
     east_road = context.east_road
     effective_peaks = context.effective_peaks
@@ -1083,7 +940,6 @@ def render_single_export(*, context: WorkflowContext) -> None:
     use_excel_com_native_charts = context.use_excel_com_native_charts
     use_template_report_layout = context.use_template_report_layout
     vehicle_composition_report = context.operations.vehicle_composition_report
-    version_text = context.version_text
     warning = context.warning
     warnings = context.operations.warnings
     west_label = context.west_label
@@ -1093,7 +949,8 @@ def render_single_export(*, context: WorkflowContext) -> None:
     export_peak_state = _single_effective_peak_state(result if result is not None and not pce_results_stale else None)
     effective_peaks = dict(export_peak_state.get("values") or {})
     confirmed_ready = bool(export_peak_state.get("ready"))
-    _render_section_header("ส่งออกรายงาน", "สร้างรายงาน Excel และชุดไฟล์ประกอบสำหรับตรวจสอบย้อนหลัง")
+    _render_section_header("ส่งออกรายงาน", "รายงาน Excel และชุดไฟล์ประกอบสำหรับตรวจสอบย้อนหลัง")
+    download_slot = st.container()
     is_v2_export = _is_v2_result(result)
     movement_scheme = MOVEMENT_SCHEME_V2 if is_v2_export else MOVEMENT_SCHEME_V1
     single_export_options = _single_export_mode_options(excel_com_status, movement_scheme)
@@ -1162,10 +1019,29 @@ def render_single_export(*, context: WorkflowContext) -> None:
         use_excel_com_native_charts = _use_excel_native_charts_for_export(export_mode, excel_com_status)
     is_v2_single_result = _is_v2_result(result)
     if pce_results_stale:
-        _render_alert("ผลลัพธ์เดิมไม่ตรงกับค่า PCE ปัจจุบัน ระบบปิดการส่งออกไว้จนกว่าจะประมวลผลใหม่", "warning")
-    _render_action_hint("สร้างรายงานหลังจากประมวลผลและมีช่วงเร่งด่วน AM/PM พร้อมใช้งานแล้ว")
-    _render_effective_peak_export_confirmation(result if result is not None else None, export_peak_state)
-    export_run = st.button("สร้างรายงาน Excel", type="primary", disabled=not (result is not None and confirmed_ready and not pce_results_stale))
+        _render_alert("ข้อมูลหรือการตั้งค่าเปลี่ยน กรุณาวิเคราะห์ใหม่ก่อนส่งออก", "warning")
+    can_export = bool(result is not None and confirmed_ready and context.mapping_ready and not pce_results_stale)
+    if can_export:
+        _render_effective_peak_export_confirmation(result, export_peak_state)
+    else:
+        if uploaded_file is None:
+            destination, reason = "Data", "อัปโหลดไฟล์ Excel ต้นทางก่อนส่งออก"
+        elif not context.mapping_ready:
+            destination, reason = "Mapping", "ตรวจ Mapping ให้ครบก่อนวิเคราะห์"
+        elif result is None or pce_results_stale:
+            destination, reason = "Analyze", "วิเคราะห์ข้อมูลก่อนเลือกช่วง Peak"
+        else:
+            destination, reason = "Review", "ยังไม่มี Peak ที่ยืนยัน กรุณาเลือก AM และ PM ที่จะใช้ในรายงาน"
+        _render_action_hint(reason)
+        if st.button(f"กลับไปขั้น {destination}", key=f"return_to_{destination.lower()}", type="primary"):
+            set_active_tab(destination)
+            st.rerun()
+    has_output = bool(can_export and st.session_state.get("tmc_output"))
+    export_run = st.button(
+        "สร้างรายงาน Excel ใหม่" if has_output else "สร้างรายงาน Excel",
+        type="secondary" if has_output else "primary",
+        disabled=not can_export,
+    )
 
     export_status_col, readiness_col = st.columns([0.9, 1.1])
     with export_status_col:
@@ -1198,13 +1074,13 @@ def render_single_export(*, context: WorkflowContext) -> None:
             _render_readiness_checklist(
                 [
                     ("โหลดไฟล์สำรวจแล้ว", uploaded_file is not None, ""),
-                    ("Mapping พร้อมใช้งาน", bool(st.session_state.get("mapping_table")), ""),
-                    ("ประมวลผลแล้ว", result is not None, "ค่า PCE เปลี่ยน กรุณาประมวลผลใหม่" if pce_results_stale else ""),
-                    ("กำหนดช่วงเร่งด่วน AM/PM แล้ว", confirmed_ready, str(export_peak_state.get("summary_text") or "")),
+                    ("Mapping พร้อมใช้งาน", context.mapping_ready, ""),
+                    ("ประมวลผลแล้ว", result is not None, "กรุณาวิเคราะห์ใหม่" if pce_results_stale else ""),
+                    ("ยืนยัน AM และ PM แล้ว", confirmed_ready, "" if confirmed_ready else "ยืนยันทั้งสองช่วงในขั้น Review"),
                 ]
             )
 
-    if export_run:
+    if export_run and can_export:
         set_active_tab("Export")
         excel_com_requested = bool(use_excel_com_native_charts)
         export_excel_com_status = probe_excel_com() if excel_com_requested else None
@@ -1335,9 +1211,7 @@ def render_single_export(*, context: WorkflowContext) -> None:
             st.error(f"ส่งออกไฟล์ไม่สำเร็จ: {exc}")
 
     output = st.session_state.get("tmc_output")
-    if output:
-        _render_section_header("ดาวน์โหลดและรายละเอียด", "ไฟล์ที่สร้างแล้วและชุดประกอบสำหรับตรวจสอบย้อนหลัง")
-        _render_download_button("ดาวน์โหลดรายงาน Excel", output["workbook_bytes"], output["workbook_filename"], EXCEL_MIME)
+    if output and can_export:
         session_bytes = st.session_state.get("tmc_project_session_bytes")
         session_filename = st.session_state.get("tmc_project_session_filename", "tmc_session.tmcproj.json")
         if not session_bytes:
@@ -1426,12 +1300,13 @@ def render_single_export(*, context: WorkflowContext) -> None:
                 ]
             st.code("\n".join(preview_files), language="text")
             st.caption("Export Package ZIP ไม่รวม raw input Excel")
-        _render_download_button(
-            "ดาวน์โหลด Export Package ZIP",
-            package_bytes,
-            safe_package_filename(output["workbook_filename"]),
-            PACKAGE_MIME,
-        )
+        with download_slot:
+            excel_col, zip_col = st.columns(2)
+            with excel_col:
+                _render_download_button("ดาวน์โหลดรายงาน Excel", output["workbook_bytes"], output["workbook_filename"], EXCEL_MIME, primary=True)
+            with zip_col:
+                _render_download_button("ดาวน์โหลด Export Package ZIP", package_bytes,
+                                        safe_package_filename(output["workbook_filename"]), PACKAGE_MIME)
         with st.expander("กราฟและ Diagram สำหรับรายงาน", expanded=False):
             chart_pngs = output["chart_pngs"]
             chart_cols = st.columns(2)
@@ -1451,8 +1326,3 @@ def render_single_export(*, context: WorkflowContext) -> None:
                 _render_download_button("ดาวน์โหลด Diagram movement (PNG)", output["diagram_png"], "tmc_movement_diagram.png", PNG_MIME)
             elif _is_v2_result(output_result):
                 st.caption("approach_movement diagram PNG อยู่ใน Export Package ZIP ที่ path diagram/movement_diagram.png")
-    else:
-        _render_empty_state(
-            "ยังไม่มีไฟล์ส่งออก",
-            "กำหนดช่วงเร่งด่วน AM/PM แล้วสร้างรายงาน Excel เมื่อพร้อม",
-        )

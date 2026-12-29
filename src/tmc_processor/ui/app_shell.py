@@ -164,6 +164,8 @@ from tmc_processor.time_utils import (
     hourly_interval_label_parts,
     hourly_interval_options as base_hourly_interval_options,
     hourly_interval_rows,
+    peak_in_window,
+    time_to_minutes,
 )
 from tmc_processor.workflow_state import (
     WorkflowReadiness,
@@ -189,6 +191,9 @@ from tmc_processor.application.workflow import (
     workflow_stages_for_mode as application_workflow_stages_for_mode,
 )
 from tmc_processor.application.state import (
+    BATCH_CONFIRMED_PEAKS_KEY,
+    BATCH_DISPOSITION_KEY,
+    BATCH_DRAFT_PEAKS_KEY,
     confirm_batch_peak as application_confirm_batch_peak,
     confirm_single_peaks as application_confirm_single_peaks,
     clear_batch_review_state as application_clear_batch_review_state,
@@ -556,10 +561,11 @@ def _rehydrate_analyze_setup_widgets(state: MutableMapping[str, object] | None =
         state.get(SETUP_STATE_KEY) if isinstance(state.get(SETUP_STATE_KEY), dict) else None
     )
     state[SETUP_STATE_KEY] = setup_state
+    # Widget edits have already been collected by initialize_setup_state_once.
+    # Send the saved values on mount even when the keys survived navigation.
+    # Otherwise time_input can show the system clock instead of the setup.
     for field in ANALYZE_SETUP_FIELDS:
-        widget_key = SETUP_FIELD_WIDGET_KEYS[field]
-        if widget_key not in state:
-            state[widget_key] = setup_state[field]
+        state[SETUP_FIELD_WIDGET_KEYS[field]] = setup_state[field]
     return dict(setup_state)
 
 
@@ -681,7 +687,9 @@ def _selected_interval(options: list[tuple[str, str, str]], label: str) -> tuple
     return "", ""
 
 
-def _render_download_button(label: str, data: bytes | None, file_name: str, mime: str) -> None:
+def _render_download_button(
+    label: str, data: bytes | None, file_name: str, mime: str, *, primary: bool = False,
+) -> None:
     if not data:
         st.error(f"{label} ไม่พร้อมใช้งาน เนื่องจากไฟล์ที่สร้างไม่มีข้อมูล")
         return
@@ -690,6 +698,7 @@ def _render_download_button(label: str, data: bytes | None, file_name: str, mime
         data=download_buffer(data),
         file_name=file_name,
         mime=mime,
+        type="primary" if primary else "secondary",
     )
 
 
@@ -861,35 +870,35 @@ def _render_primary_workflow_inputs(
             with st.expander("Privacy / ความเป็นส่วนตัว", expanded=False):
                 st.caption(support.PRIVACY_DISCLOSURE)
             if is_single_file_mode:
-                _render_section_header("Source workbook", "Upload the TMC workbook that starts the Single workflow.")
+                _render_section_header("เริ่มด้วยไฟล์ Excel", "เลือกไฟล์สำรวจ TMC หนึ่งไฟล์ หากมีงานเดิมให้เปิด Session จากแถบด้านข้าง")
                 current_upload = st.file_uploader(
-                    "Upload TMC Excel workbook",
+                    "ไฟล์สำรวจ TMC (.xlsx, .xlsm, .xls)",
                     type=["xlsx", "xlsm", "xls"],
                     key=_upload_widget_key(SINGLE_SOURCE_UPLOAD_WIDGET_KEY),
                 )
                 uploaded_file = _remember_upload(current_upload, SINGLE_SOURCE_UPLOAD_STATE_KEY)
                 if uploaded_file is not None:
-                    st.caption(f"Loaded source: {uploaded_file.name}")
+                    st.caption(f"ไฟล์ที่เลือก · {uploaded_file.name}")
                 if st.button(
-                    "Clear source",
+                    "ล้างไฟล์ต้นทาง",
                     disabled=uploaded_file is None,
                     key="clear_single_source_upload",
                 ):
                     _clear_single_source_upload()
                     st.rerun()
             else:
-                _render_section_header("Batch source workbooks", "Upload all workbooks for the Batch workflow.")
+                _render_section_header("เริ่มด้วยไฟล์ Excel หลายไฟล์", "เลือกไฟล์สำรวจที่ใช้ Mapping เดียวกัน แล้วตรวจวันที่และชื่อรายงานด้านล่าง")
                 current_uploads = st.file_uploader(
-                    "Upload multiple TMC Excel workbooks",
+                    "ไฟล์สำรวจ TMC สำหรับ Batch",
                     type=["xlsx", "xlsm", "xls"],
                     accept_multiple_files=True,
                     key=_upload_widget_key(BATCH_SOURCE_UPLOAD_WIDGET_KEY),
                 )
                 batch_uploads = _remember_batch_uploads(current_uploads)
                 if batch_uploads:
-                    st.caption(f"Loaded sources: {len(batch_uploads):,} workbook(s)")
+                    st.caption(f"เลือกแล้ว {len(batch_uploads):,} ไฟล์")
                 if st.button(
-                    "Clear Batch sources",
+                    "ล้างไฟล์ Batch ทั้งหมด",
                     disabled=not batch_uploads,
                     key="clear_batch_source_uploads",
                 ):
@@ -897,18 +906,18 @@ def _render_primary_workflow_inputs(
                     st.rerun()
     elif not is_single_file_mode and active_stage == "Mapping":
         with st.container(border=True):
-            _render_section_header("Mapping Preset", "Load the shared movement mapping for every Batch workbook.")
+            _render_section_header("Mapping Preset", "เลือกไฟล์ .mapping.json หนึ่งชุดเพื่อใช้กับทุกไฟล์สำรวจ")
             current_preset = st.file_uploader(
-                "Open Mapping Preset for all files",
+                "เปิด Mapping Preset สำหรับทุกไฟล์",
                 type=["json"],
                 key=_upload_widget_key(BATCH_MAPPING_PRESET_UPLOAD_WIDGET_KEY),
-                help="Batch uses one Mapping Preset for all uploaded workbooks.",
+                help="บันทึก Preset ได้จากขั้น Mapping ในโหมดไฟล์เดียว",
             )
             batch_preset_upload = _remember_upload(current_preset, BATCH_MAPPING_PRESET_UPLOAD_STATE_KEY)
             if batch_preset_upload is not None:
-                st.caption(f"Loaded preset: {batch_preset_upload.name}")
+                st.caption(f"ใช้ Preset {batch_preset_upload.name}")
             if st.button(
-                "Clear Mapping Preset",
+                "ล้าง Mapping Preset",
                 disabled=batch_preset_upload is None,
                 key="clear_batch_mapping_preset_upload",
             ):
@@ -978,8 +987,24 @@ def render_workflow_tab_nav(active_tab: str, tabs: list[str]) -> str:
 
 def render_workflow_navigation() -> str:
     active_tab = get_active_tab()
-    selected_tab = render_workflow_tab_nav(active_tab, workflow_tab_choices())
-    return set_active_tab(selected_tab)
+    stages = workflow_tab_choices()
+    with st.container(key="tmc_desktop_nav"):
+        selected_tab = render_workflow_tab_nav(active_tab, stages)
+    with st.container(key="tmc_mobile_nav"):
+        # Only a user change in the picker may navigate. A remembered value
+        # must not undo navigation from a desktop tab or a next-step button.
+        picker_key = "workflow_mobile_stage"
+        if st.session_state.get(picker_key) != selected_tab:
+            st.session_state[picker_key] = selected_tab
+        st.selectbox(
+            "เปลี่ยนขั้นตอน",
+            stages,
+            key=picker_key,
+            on_change=lambda: set_active_tab(st.session_state[picker_key]),
+            format_func=lambda name: f"ขั้น {stages.index(name) + 1}/{len(stages)} · {name}",
+            label_visibility="collapsed",
+        )
+    return selected_tab
 
 
 def apply_single_export_mode_change(selected_mode: str, previous_mode: str | None) -> bool:
@@ -1067,7 +1092,7 @@ def _render_next_stage_cta(mode: str, active_stage: str) -> None:
         "Review": analysis_current and ready.review,
     }[active_stage]
     if can_continue:
-        if st.button(f"ไปขั้น {next_stage}", key=f"next_stage_{active_stage.lower()}"):
+        if st.button(f"ไปขั้น {next_stage}", key=f"next_stage_{active_stage.lower()}", type="primary"):
             set_active_tab(next_stage)
             st.rerun()
     else:
@@ -1220,6 +1245,7 @@ def _clear_single_review_state() -> None:
 
 def _clear_batch_review_state() -> None:
     application_clear_batch_review_state(st.session_state)
+    st.session_state.pop("tmc_batch_selected_review_file", None)
     st.session_state[BATCH_CONFIRMED_PEAKS_STATE_KEY] = {}
     st.session_state[BATCH_DRAFT_PEAKS_STATE_KEY] = {}
     st.session_state[BATCH_CONFIRMED_PEAK_SOURCE_STATE_KEY] = {}
@@ -1254,10 +1280,6 @@ def _exclude_batch_file(folder_name: str, reason: str) -> bool:
     previous = batch_review_state(item)
     exclude_batch_item(item, reason)
     application_set_batch_disposition(st.session_state, str(folder_name), "excluded", item.exclusion_reason)
-    st.session_state.setdefault(BATCH_DISPOSITION_STATE_KEY, {})[str(folder_name)] = {
-        "disposition": "excluded",
-        "reason": item.exclusion_reason,
-    }
     changed = previous != "excluded"
     if changed:
         _mark_batch_export_stale_now()
@@ -1273,16 +1295,44 @@ def _restore_batch_file(folder_name: str) -> bool:
     if item is None or getattr(item, "disposition", "") != "excluded":
         return False
     restore_batch_item(item)
-    dispositions = application_get_batch_dispositions(st.session_state)
-    dispositions.pop(str(folder_name), None)
-    st.session_state[BATCH_DISPOSITION_STATE_KEY] = dispositions
+    application_set_batch_disposition(st.session_state, str(folder_name), "")
     _mark_batch_export_stale_now()
     return True
 
 
+def _batch_choice_allowed(item, am: str, pm: str) -> bool:
+    windows = _workflow_peak_windows_from_setup(st.session_state.get(SETUP_STATE_KEY) or {})
+    available = getattr(item, "hourly_period_options", ())
+    for period, label in (("AM", am), ("PM", pm)):
+        parts = hourly_interval_label_parts(label)
+        if not parts or not peak_in_window(*parts, windows[period]) or (available and label not in available):
+            return False
+    return True
+
+
+def _operator_batch_review_state(item) -> str:
+    status = batch_review_state(item)
+    if status == "confirmed" and not _batch_choice_allowed(item, item.confirmed_AM_peak, item.confirmed_PM_peak):
+        return "needs_review"
+    return status
+
+
+def _batch_peaks_ready(analysis) -> bool:
+    return bool(analysis and analysis.successful_items) and all(
+        _operator_batch_review_state(item) in {"confirmed", "excluded"} for item in analysis.successful_items
+    )
+
+
+def _eligible_batch_suggestions(analysis) -> list:
+    return [
+        item for item in eligible_clean_batch_items(analysis)
+        if _batch_choice_allowed(item, item.suggested_AM_peak, item.suggested_PM_peak)
+    ]
+
+
 def _bulk_accept_clean_batch_files() -> list[str]:
     analysis = st.session_state.get("tmc_batch_analysis_result")
-    accepted = eligible_clean_batch_items(analysis)
+    accepted = _eligible_batch_suggestions(analysis)
     accepted_names: list[str] = []
     for item in accepted:
         if _confirm_batch_peak_review(item.folder_name, item.suggested_AM_peak, item.suggested_PM_peak):
@@ -1710,7 +1760,7 @@ def _inject_global_css() -> None:
         }
         .block-container {
             max-width: 1240px;
-            padding-top: 1.15rem;
+            padding-top: 4rem;
             padding-bottom: 2.5rem;
             padding-left: 2rem;
             padding-right: 2rem;
@@ -1742,7 +1792,8 @@ def _inject_global_css() -> None:
             background: var(--tmc-success-soft) !important;
             color: var(--tmc-primary-hover) !important;
         }
-        .tmc-title {
+        .tmc-header h1.tmc-title {
+            padding: 0 !important;
             color: var(--tmc-text);
             font-size: 2rem;
             font-family: var(--tmc-font-ui);
@@ -1897,9 +1948,19 @@ def _inject_global_css() -> None:
             font-size: var(--tmc-font-sm);
             line-height: 1.4;
         }
+        .st-key-tmc_mobile_nav { display: none; }
+        @media (max-width: 760px) {
+            .st-key-tmc_desktop_nav { display: none; }
+            .st-key-tmc_mobile_nav { display: flex; }
+        }
+        .tmc-sheet-name {
+            font-weight: 700;
+            overflow-wrap: anywhere;
+            scroll-margin-top: 5rem;
+        }
         .tmc-kpi-grid {
             display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
+            grid-template-columns: repeat(var(--tmc-kpi-columns, 4), minmax(0, 1fr));
             gap: var(--tmc-space-3);
             margin: var(--tmc-space-2) 0 var(--tmc-space-4) 0;
         }
@@ -2432,12 +2493,14 @@ def _inject_global_css() -> None:
             color: var(--tmc-primary);
         }
         div.stButton > button[kind="primary"],
+        div.stDownloadButton > button[kind="primary"],
         button[data-testid="stBaseButton-primary"] {
             background: var(--tmc-primary);
             border-color: var(--tmc-primary);
             color: #ffffff;
         }
         div.stButton > button[kind="primary"]:hover,
+        div.stDownloadButton > button[kind="primary"]:hover,
         button[data-testid="stBaseButton-primary"]:hover {
             background: var(--tmc-primary-hover);
             border-color: var(--tmc-primary-hover);
@@ -2621,12 +2684,26 @@ def _inject_global_css() -> None:
             .tmc-status-grid {
                 grid-template-columns: 1fr;
             }
-            .tmc-kpi-grid,
+            .tmc-kpi-grid {
+                grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+                gap: var(--tmc-space-2);
+            }
+            .tmc-kpi-card {
+                padding: var(--tmc-space-2);
+                min-height: auto;
+            }
+            .tmc-kpi-value {
+                font-size: 1.1rem;
+            }
             .tmc-workflow-stepper {
                 grid-template-columns: 1fr;
             }
-            .tmc-title {
-                font-size: 1.55rem;
+            .tmc-header h1.tmc-title {
+                font-size: clamp(1.15rem, 6vw, 1.55rem) !important;
+                padding: 0;
+            }
+            .tmc-header .tmc-subtitle {
+                display: none;
             }
             div[data-testid="stHorizontalBlock"]:has(div[class*="st-key-open_support_dialog"]) {
                 flex-direction: row !important;
@@ -2763,8 +2840,8 @@ def _render_kpi_card(label: str, value: object, unit: str = "", detail: str = ""
 
 
 def _render_metric_strip(items: list[tuple[str, object, str, str] | tuple[str, object, str, str, str]], columns: int = 4) -> None:
-    column_count = max(1, min(columns, 6))
-    grid_style = f' style="grid-template-columns: repeat({column_count}, minmax(0, 1fr));"'
+    column_count = max(1, min(columns, 4))
+    grid_style = f' style="--tmc-kpi-columns: {min(column_count, max(1, len(items)))};"'
     html = ['<div class="tmc-kpi-grid"' + grid_style + ">"]
     for item in items:
         label, value, unit, detail, *rest = item
@@ -3162,11 +3239,13 @@ def _peak_source_label(source: object) -> str:
 
 
 def _render_effective_peak_export_confirmation(result: object | None, peak_state: dict[str, object]) -> None:
+    if result is None or not peak_state.get("ready"):
+        return
     suggested = _suggested_peaks_from_result(result)
     effective = dict(peak_state.get("values") or {})
     source_label = _peak_source_label(peak_state.get("source"))
     st.info(
-        "\n".join(
+        "  \n".join(
             [
                 f"Peak ที่ระบบแนะนำ: AM {_peak_range_label(suggested, 'am_peak_start', 'am_peak_end')} / PM {_peak_range_label(suggested, 'pm_peak_start', 'pm_peak_end')}",
                 f"Peak ที่จะใช้ส่งออก: AM {_peak_range_label(effective, 'am_peak_start', 'am_peak_end')} / PM {_peak_range_label(effective, 'pm_peak_start', 'pm_peak_end')} ({source_label})",
@@ -3374,7 +3453,7 @@ def derive_batch_workflow_state(
     successful_items = list(batch_analysis.successful_items) if batch_analysis else []
     successful_count = len(successful_items)
     confirmed_count = sum(1 for item in successful_items if item.confirmed_AM_peak and item.confirmed_PM_peak)
-    peaks_ready = bool(successful_items) and reviewed_peak_values_complete(batch_analysis)
+    peaks_ready = _batch_peaks_ready(batch_analysis)
 
     steps = ["pending"] * 5
     if uploaded_count:
@@ -3685,9 +3764,22 @@ def _current_mapping_for_session() -> pd.DataFrame | None:
         return None
 
 
+def _single_choice_allowed(values: dict[str, object]) -> bool:
+    windows = _workflow_peak_windows_from_setup(st.session_state.get(SETUP_STATE_KEY) or {})
+    hourly = getattr(_processed_result_from_state(), "hourly", None)
+    available = set(hourly["hour_start"].map(time_to_minutes)) if hourly is not None and "hour_start" in hourly else None
+    for key in ("am", "pm"):
+        start, end = values.get(f"{key}_peak_start"), values.get(f"{key}_peak_end")
+        if not peak_in_window(start, end, windows[key.upper()]):
+            return False
+        if available is not None and time_to_minutes(start) not in available:
+            return False
+    return True
+
+
 def _confirmed_peaks_from_state() -> dict[str, str]:
     confirmed = application_get_confirmed_peaks(st.session_state)
-    if confirmed and not _peak_values_complete(confirmed):
+    if confirmed and not _single_choice_allowed(confirmed):
         return {}
     state_source = st.session_state.get(SINGLE_CONFIRMED_PEAK_SOURCE_STATE_KEY)
     if state_source:
@@ -3707,7 +3799,7 @@ def _confirm_single_peak_review(
         "pm_peak_start": str(pm_peak[0] or ""),
         "pm_peak_end": str(pm_peak[1] or ""),
     }
-    if not _peak_values_complete(current):
+    if not _single_choice_allowed(current):
         return False
 
     changed = application_confirm_single_peaks(
@@ -3751,16 +3843,26 @@ def _sync_single_workflow_from_state(
         confirmed_peaks=_confirmed_peaks_from_state(),
         analysis_present=analysis_present,
     )
+    sheets = list(st.session_state.get("tmc_detected_sheet_names") or [])
+    mapping = pd.DataFrame(st.session_state.get("mapping_table") or [])
+    scheme = _current_mapping_scheme()
+    mapping_ready = bool(
+        sheets and not mapping.empty
+        and not _single_file_processing_block_reason(scheme)
+        and not validate_mapping_scheme(mapping, scheme)
+        and _single_file_mapping_issues(sheets, mapping, scheme).empty
+    )
+    review_ready = analysis_present and bool(_single_effective_peak_state().get("ready"))
     readiness = WorkflowReadiness(
         source=bool(
             source_file_name
             or source_bytes is not None
             or (source_revision is not _WORKFLOW_SOURCE_UNSET and source_revision is not None)
         ),
-        mapping=bool(st.session_state.get("mapping_table")),
+        mapping=mapping_ready,
         analysis=analysis_present,
-        review=bool(_single_effective_peak_state().get("ready")),
-        export=st.session_state.get("tmc_output") is not None,
+        review=review_ready,
+        export=review_ready and st.session_state.get("tmc_output") is not None,
     )
     return _sync_workflow_contract(WORKFLOW_SINGLE_MODE, revisions, readiness)
 
@@ -3865,7 +3967,7 @@ def _render_project_session_section(uploaded_name: str | None, uploaded_size: in
             "AM Peak": f"{peaks.get('am_peak_start', '')}-{peaks.get('am_peak_end', '')}".strip("-"),
             "PM Peak": f"{peaks.get('pm_peak_start', '')}-{peaks.get('pm_peak_end', '')}".strip("-"),
         }
-        with st.expander("ตัวอย่างข้อมูล Session ที่โหลด", expanded=not compact):
+        with st.container() if compact else st.expander("ตัวอย่างข้อมูล Session ที่โหลด", expanded=True):
             st.write(preview)
         if st.button("ใช้ค่าจาก Session ที่โหลด", key="apply_project_session"):
             changed = apply_session_to_state(loaded_session, st.session_state)
@@ -4273,61 +4375,51 @@ def _render_basic_mapping_editor(
 ) -> pd.DataFrame:
     del movement_code_options
     edited = pd.DataFrame(editor_frame).reset_index(drop=True).copy()
-    widths = [1.4, 1.6, 1.0, 1.2, 0.8, 0.8, 1.0, 2.2]
-    headers = st.columns(widths)
-    for column, label in zip(
-        headers,
-        ["Source sheet", "Raw label / direction", "Approach", "Movement", "Report", "Peak", "Derived", "Status"],
-        strict=True,
-    ):
-        column.caption(label)
-
+    approach_labels = {"": "เลือกทิศ", "N": "เหนือ (N)", "E": "ตะวันออก (E)", "S": "ใต้ (S)", "W": "ตะวันตก (W)"}
+    turn_labels = {"": "เลือกการเลี้ยว", "Left": "เลี้ยวซ้าย", "Through": "ตรงไป", "Right": "เลี้ยวขวา", "U-turn": "กลับรถ"}
     for row_index, row in edited.iterrows():
-        cols = st.columns(widths)
-        cols[0].write(str(row.get("raw_sheet", "")))
-        raw_direction = str(row.get("raw_direction", "") or "").strip()
-        raw_label = str(row.get("raw_movement_label", "") or "").strip()
-        raw_display = " · ".join(dict.fromkeys(value for value in (raw_direction, raw_label) if value))
-        cols[1].write(raw_display)
-        edited.at[row_index, "physical_approach"] = cols[2].selectbox(
-            "physical_approach",
-            options=PHYSICAL_APPROACH_OPTIONS,
-            index=_option_index(PHYSICAL_APPROACH_OPTIONS, row.get("physical_approach")),
-            key=_basic_mapping_widget_key("physical_approach", version, row_index),
-            label_visibility="collapsed",
-        )
-        edited.at[row_index, "physical_movement"] = cols[3].selectbox(
-            "physical_movement",
-            options=PHYSICAL_MOVEMENT_OPTIONS,
-            index=_option_index(PHYSICAL_MOVEMENT_OPTIONS, row.get("physical_movement")),
-            key=_basic_mapping_widget_key("physical_movement", version, row_index),
-            label_visibility="collapsed",
-        )
-        edited.at[row_index, "include_in_report"] = cols[4].checkbox(
-            "include_in_report",
-            value=bool(row.get("include_in_report", True)),
-            key=_basic_mapping_widget_key("include_in_report", version, row_index),
-            label_visibility="collapsed",
-        )
-        edited.at[row_index, "include_in_peak"] = cols[5].checkbox(
-            "include_in_peak",
-            value=bool(row.get("include_in_peak", True)),
-            key=_basic_mapping_widget_key("include_in_peak", version, row_index),
-            label_visibility="collapsed",
-        )
-        derived_code, status = _basic_mapping_row_status(
-            {
-                **row.to_dict(),
-                "physical_approach": edited.at[row_index, "physical_approach"],
-                "physical_movement": edited.at[row_index, "physical_movement"],
-                "include_in_report": edited.at[row_index, "include_in_report"],
-            },
-            movement_code_scheme,
-        )
-        edited.at[row_index, "derived_code"] = derived_code
-        edited.at[row_index, "status"] = status
-        cols[6].write(derived_code or "—")
-        cols[7].write(status)
+        sheet = str(row.get("raw_sheet", ""))
+        with st.container(border=True, key=f"tmc_sheet_{row_index}"):
+            source, approach, movement, flags = st.columns([1.15, 1.45, 1.45, 1.3], gap="small")
+            source.markdown(f'<div id="tmc-sheet-{row_index}" class="tmc-sheet-name">{escape(sheet)}</div>',
+                            unsafe_allow_html=True)
+            labels = (str(row.get(name, "") or "").strip() for name in ("raw_direction", "raw_movement_label"))
+            raw_display = " · ".join(dict.fromkeys(value for value in labels if value and value != sheet and value != sheet.removeprefix("ทิศ ").strip()))
+            if raw_display:
+                source.caption(raw_display)
+            edited.at[row_index, "physical_approach"] = approach.selectbox(
+                "รถมาจากทิศไหน",
+                options=PHYSICAL_APPROACH_OPTIONS,
+                format_func=approach_labels.get,
+                index=_option_index(PHYSICAL_APPROACH_OPTIONS, row.get("physical_approach")),
+                key=_basic_mapping_widget_key("physical_approach", version, row_index),
+            )
+            edited.at[row_index, "physical_movement"] = movement.selectbox(
+                "เลี้ยวหรือตรง",
+                options=PHYSICAL_MOVEMENT_OPTIONS,
+                format_func=turn_labels.get,
+                index=_option_index(PHYSICAL_MOVEMENT_OPTIONS, row.get("physical_movement")),
+                key=_basic_mapping_widget_key("physical_movement", version, row_index),
+            )
+            for field, title in (("include_in_report", "รวมในรายงาน"), ("include_in_peak", "ใช้หา Peak")):
+                edited.at[row_index, field] = flags.checkbox(
+                    title, value=bool(row.get(field, True)),
+                    key=_basic_mapping_widget_key(field, version, row_index),
+                )
+            derived_code, status = _basic_mapping_row_status(edited.loc[row_index], movement_code_scheme)
+            edited.at[row_index, "derived_code"] = derived_code
+            edited.at[row_index, "status"] = status
+            if not edited.at[row_index, "include_in_report"]:
+                note = "ไม่รวมในรายงาน"
+            elif status.startswith("Advanced"):
+                note = f"ตรวจ {derived_code} ใน Advanced"
+            elif derived_code:
+                note = f"รหัส {derived_code}"
+            elif not edited.at[row_index, "physical_approach"]:
+                note = "รอเลือกทิศ"
+            else:
+                note = "รอเลือกการเลี้ยว"
+            source.caption(note)
     return edited
 
 
@@ -4632,7 +4724,10 @@ def _confirm_batch_peak_review(folder_name: str, am_peak: str, pm_peak: str) -> 
     folder_name = str(folder_name or "")
     am_peak = str(am_peak or "")
     pm_peak = str(pm_peak or "")
-    if not folder_name or not am_peak or not pm_peak:
+    analysis = st.session_state.get("tmc_batch_analysis_result")
+    item = next((row for row in getattr(analysis, "successful_items", ()) if row.folder_name == folder_name), None)
+    if (item is None or st.session_state.get("tmc_batch_stale") or batch_review_state(item) == "excluded"
+            or not _batch_choice_allowed(item, am_peak, pm_peak)):
         return False
 
     changed = application_confirm_batch_peak(st.session_state, folder_name, am_peak, pm_peak)
@@ -4641,14 +4736,11 @@ def _confirm_batch_peak_review(folder_name: str, am_peak: str, pm_peak: str) -> 
     sources = st.session_state.setdefault(BATCH_CONFIRMED_PEAK_SOURCE_STATE_KEY, {})
     sources[folder_name] = "user_confirmed_batch"
 
-    analysis = st.session_state.get("tmc_batch_analysis_result")
-    for item in list(getattr(analysis, "items", []) or []):
-        if str(getattr(item, "folder_name", "")) == folder_name:
-            item.confirmed_AM_peak = am_peak
-            item.confirmed_PM_peak = pm_peak
-            item.review_state = "confirmed"
-            item.peak_selection_source = PEAK_SELECTION_USER_CONFIRMED_BATCH
-            break
+    st.session_state.setdefault(BATCH_DRAFT_PEAKS_STATE_KEY, {})[folder_name] = {"AM": am_peak, "PM": pm_peak}
+    item.confirmed_AM_peak = am_peak
+    item.confirmed_PM_peak = pm_peak
+    item.review_state = "confirmed"
+    item.peak_selection_source = PEAK_SELECTION_USER_CONFIRMED_BATCH
     return changed
 
 
@@ -4679,14 +4771,13 @@ def _sync_batch_workflow_from_state(
         ),
         analysis_present=analysis_present,
     )
-    successful_items = list(getattr(batch_analysis, "successful_items", []) or []) if batch_analysis else []
-    review_ready = bool(successful_items) and reviewed_peak_values_complete(batch_analysis)
+    review_ready = analysis_present and _batch_peaks_ready(batch_analysis)
     readiness = WorkflowReadiness(
         source=bool(batch_uploads),
         mapping=mapping_preset is not None,
         analysis=analysis_present,
         review=review_ready,
-        export=st.session_state.get("tmc_batch_export_result") is not None
+        export=review_ready and st.session_state.get("tmc_batch_export_result") is not None
         and not bool(st.session_state.get("tmc_batch_export_stale")),
     )
     return _sync_workflow_contract(WORKFLOW_BATCH_MODE, revisions, readiness)
@@ -4771,7 +4862,10 @@ def _sync_batch_analysis_metadata_from_state() -> None:
     for old_folder, values in confirmed.items():
         remapped_confirmed[old_to_new_folders.get(str(old_folder), str(old_folder))] = values
     st.session_state[BATCH_CONFIRMED_PEAKS_STATE_KEY] = remapped_confirmed
-    for state_key in (BATCH_DRAFT_PEAKS_STATE_KEY, BATCH_CONFIRMED_PEAK_SOURCE_STATE_KEY, BATCH_DISPOSITION_STATE_KEY):
+    for state_key in (
+        BATCH_DRAFT_PEAKS_STATE_KEY, BATCH_CONFIRMED_PEAK_SOURCE_STATE_KEY, BATCH_DISPOSITION_STATE_KEY,
+        BATCH_DRAFT_PEAKS_KEY, BATCH_CONFIRMED_PEAKS_KEY, BATCH_DISPOSITION_KEY,
+    ):
         values = st.session_state.get(state_key) or {}
         st.session_state[state_key] = {
             old_to_new_folders.get(str(old_folder), str(old_folder)): value
@@ -4859,7 +4953,7 @@ def _batch_status_frame(batch_analysis, batch_result=None) -> pd.DataFrame:
                     "output_stem": item.output_stem,
                     "movement_code_scheme": getattr(item, "movement_code_scheme", MOVEMENT_SCHEME_V1),
                     "status": item.status,
-                    "review_state": batch_review_state(item),
+                    "review_state": _operator_batch_review_state(item),
                     "disposition_reason": getattr(item, "exclusion_reason", ""),
                     "mapping_status": item.mapping_status,
                     "AM suggested": item.suggested_AM_peak,
@@ -4906,6 +5000,9 @@ def _batch_status_frame(batch_analysis, batch_result=None) -> pd.DataFrame:
 def _batch_status_display_frame(batch_analysis, batch_result=None) -> pd.DataFrame:
     display = _batch_status_frame(batch_analysis, batch_result)
     if not display.empty:
+        # The analysis placeholder expires once a decision or an export exists. Keep operator notes intact.
+        pending_note = display["notes"].eq("Suggested peaks are ready for review.")
+        display.loc[pending_note, "notes"] = ""
         for column in ("status", "review_state", "mapping_status", "export_status"):
             if column in display.columns:
                 display[column] = display[column].map(_display_status_label)
@@ -5110,7 +5207,7 @@ def _render_peak_card(title: str, period_label: str, pcu: str, source: str) -> N
     elif "pm" in title_text or "เย็น" in title_text:
         card_class = f"{card_class} tmc-peak-pm"
     badge = "กำหนดแล้ว" if is_confirmed else "แนะนำ"
-    pcu_text = f"{pcu} PCU" if pcu else "ไม่มีข้อมูล PCU"
+    pcu_text = f"{pcu} PCU" if pcu else ""
     st.markdown(
         f'<div class="tmc-card tmc-peak-card {card_class}">'
         '<div class="tmc-peak-topline">'
@@ -5168,7 +5265,7 @@ def _qc_status_text(qc: pd.DataFrame | None) -> tuple[str, str, str]:
     return "No QC issues", "Ready for export review", "green"
 
 
-def _render_qc_status(qc: pd.DataFrame | None, label: str = "QC status") -> None:
+def _render_qc_status(qc: pd.DataFrame | None, label: str = "ผลตรวจ QC") -> None:
     render_qc_summary_component(_qc_severity_counts(qc), label=label)
 
 
@@ -5177,7 +5274,11 @@ def _mapping_issue_display(issues: pd.DataFrame) -> pd.DataFrame:
         return issues
     display = issues.copy()
     if "message" in display.columns and "field" in display.columns:
-        display["message"] = display["field"].map(lambda field: f"ต้องระบุ {field} ก่อนประมวลผล")
+        fields = {"movement_code": "รหัสการเคลื่อนที่", "from_leg": "ทิศต้นทาง", "to_leg": "ทิศปลายทาง",
+                  "turn_type": "การเลี้ยว", "facility_type": "ประเภททาง"}
+        display["field"] = display["field"].replace(fields)
+        missing = display["message"].str.startswith("Detected raw sheet requires", na=False)
+        display.loc[missing, "message"] = "เลือกทิศและการเลี้ยว หรือตรวจช่องที่ขาดใน Advanced"
     return display.rename(
         columns={
             "raw_sheet": "Sheet ต้นทาง",
@@ -5274,15 +5375,7 @@ def _set_current_mapping_scheme(scheme: str) -> None:
 
 
 def _render_mapping_scheme_status(scheme: str) -> None:
-    _render_alert(f"movement_code_scheme: {scheme} / {movement_scheme_description(scheme)}", "info")
-    if _is_v2_scheme(scheme):
-        _render_alert(f"movement_code_scheme: {scheme} / supported for single-file workflow", "success")
-        _render_alert("Batch approach_movement รองรับ Safe PNG/generated mode; Excel Template Mode ยังถูกบล็อก", "info")
-    elif mapping_is_process_compatible(scheme):
-        _render_alert(f"movement_code_scheme: {scheme} / compatible", "success")
-    else:
-        _render_alert(f"movement_code_scheme: {scheme} / loaded and valid, not process-compatible yet", "warning")
-        _render_alert(mapping_processing_block_reason(scheme), "warning")
+    st.caption("ระบบรหัสตามทิศที่รถมาและการเลี้ยว (V2)" if _is_v2_scheme(scheme) else "ระบบรหัสตามทิศต้นทางและปลายทาง (V1)")
 
 
 def _thai_mapping_control_warning(message: str) -> str:
@@ -5445,6 +5538,8 @@ def _workflow_operations() -> WorkflowOperations:
         _render_hourly_pcu_line_chart=_render_hourly_pcu_line_chart,
         _render_mapping_scheme_status=_render_mapping_scheme_status,
         _render_metric_strip=_render_metric_strip,
+        _render_next_stage_cta=_render_next_stage_cta,
+        _clear_batch_review_state=_clear_batch_review_state,
         _render_pce_factor_editor=_render_pce_factor_editor,
         _render_peak_card=_render_peak_card,
         _render_qc_status=_render_qc_status,
@@ -5487,7 +5582,7 @@ def _workflow_operations() -> WorkflowOperations:
         apply_single_export_mode_change=apply_single_export_mode_change,
         batch_inputs_ready=batch_inputs_ready,
         batch_package_filename=batch_package_filename,
-        batch_review_state=batch_review_state,
+        batch_review_state=_operator_batch_review_state,
         batch_selected_file_preview=batch_selected_file_preview,
         batch_zip_contents_preview=batch_zip_contents_preview,
         batch_zip_generation_block_reason=batch_zip_generation_block_reason,
@@ -5501,7 +5596,7 @@ def _workflow_operations() -> WorkflowOperations:
         detect_mapping_preset_scheme=detect_mapping_preset_scheme,
         detect_raw_direction_sheet_names=detect_raw_direction_sheet_names,
         download_buffer=download_buffer,
-        eligible_clean_batch_items=eligible_clean_batch_items,
+        eligible_clean_batch_items=_eligible_batch_suggestions,
         format_count=format_count,
         format_pcu=format_pcu,
         generate_four_leg_tmc_diagram=generate_four_leg_tmc_diagram,
@@ -5517,7 +5612,7 @@ def _workflow_operations() -> WorkflowOperations:
         probe_excel_com=probe_excel_com,
         read_mapping_excel_with_metadata=read_mapping_excel_with_metadata,
         report_chart_pngs=report_chart_pngs,
-        reviewed_peak_values_complete=reviewed_peak_values_complete,
+        reviewed_peak_values_complete=_batch_peaks_ready,
         safe_mapping_preset_filename=safe_mapping_preset_filename,
         safe_output_stem=safe_output_stem,
         safe_package_filename=safe_package_filename,
@@ -5563,9 +5658,6 @@ def _run_streamlit_app() -> None:
             label_visibility="collapsed",
         )
         is_single_file_mode = work_mode == "ประมวลผลไฟล์เดียว"
-
-    with st.sidebar:
-        _render_sidebar_section("โครงการ")
 
     _render_app_header()
     active_tab = render_workflow_navigation()
@@ -5649,6 +5741,23 @@ def _run_streamlit_app() -> None:
         _default_batch_export_mode(excel_com_status, batch_scheme),
     )
 
+    detected_sheet_names: list[str] = []
+    preview_summary = pd.DataFrame()
+    previews: dict[str, pd.DataFrame] = {}
+    parsed_details = {}
+    if uploaded_file is None:
+        single_workbook_details(None, st.session_state)
+        st.session_state["tmc_detected_sheet_names"] = []
+    if uploaded_file is not None:
+        try:
+            parsed_details = single_workbook_details(file_bytes, st.session_state)
+            detected_sheet_names = list(parsed_details)
+            st.session_state["tmc_detected_sheet_names"] = list(detected_sheet_names)
+            preview_summary, previews = preview_from_details(parsed_details)
+        except Exception as exc:  # pragma: no cover - UI guardrail
+            st.error(f"ไม่สามารถอ่านไฟล์ Workbook ได้: {exc}")
+            st.stop()
+
     if is_single_file_mode:
         _sync_single_workflow_from_state(
             source_bytes=file_bytes if uploaded_file is not None else None,
@@ -5658,13 +5767,16 @@ def _run_streamlit_app() -> None:
 
     with st.sidebar:
         if is_single_file_mode:
-            _render_project_session_section(
-                uploaded_file.name if uploaded_file is not None else None,
-                len(file_bytes) if uploaded_file is not None else None,
-                compact=True,
-            )
+            with st.expander("เปิดงานเดิม / บันทึก Session", expanded=False):
+                st.caption("ไฟล์ .tmcproj.json เก็บการตั้งค่า เปิดคู่กับ Excel ต้นทางในขั้น Data")
+                _render_project_session_section(
+                    uploaded_file.name if uploaded_file is not None else None,
+                    len(file_bytes) if uploaded_file is not None else None,
+                    compact=True,
+                )
         else:
-            _render_batch_project_session_unavailable()
+            with st.expander("Project Session · เฉพาะไฟล์เดียว", expanded=False):
+                _render_batch_project_session_unavailable()
             use_excel_com_native_charts = _use_excel_native_charts_for_export(export_mode, excel_com_status)
         with st.expander("Advanced / Diagnostics", expanded=False):
             previous_excel_com_available = bool(excel_com_status.available)
@@ -5724,23 +5836,6 @@ def _run_streamlit_app() -> None:
     flash_message = st.session_state.pop("tmc_flash_message", None)
     if flash_message:
         _render_alert(str(flash_message.get("message", "")), str(flash_message.get("kind", "success")))
-
-    detected_sheet_names: list[str] = []
-    preview_summary = pd.DataFrame()
-    previews: dict[str, pd.DataFrame] = {}
-    parsed_details = {}
-    if uploaded_file is None:
-        single_workbook_details(None, st.session_state)
-        st.session_state["tmc_detected_sheet_names"] = []
-    if uploaded_file is not None:
-        try:
-            parsed_details = single_workbook_details(file_bytes, st.session_state)
-            detected_sheet_names = list(parsed_details)
-            st.session_state["tmc_detected_sheet_names"] = list(detected_sheet_names)
-            preview_summary, previews = preview_from_details(parsed_details)
-        except Exception as exc:  # pragma: no cover - UI guardrail
-            st.error(f"ไม่สามารถอ่านไฟล์ Workbook ได้: {exc}")
-            st.stop()
 
     project_name = st.session_state.get("project_name_input", "")
     tmc_id = st.session_state.get("tmc_id_input", "")
@@ -5903,6 +5998,7 @@ def _run_streamlit_app() -> None:
                 is_single_file_mode=is_single_file_mode,
                 session_state=st.session_state,
                 operations=_workflow_operations(),
+                mapping_ready=_workflow_state_for_mode(WORKFLOW_SINGLE_MODE).readiness.mapping,
                 batch_export_options=batch_export_options,
                 batch_mapping_scheme=batch_mapping_scheme,
                 batch_metadata_rows=batch_metadata_rows,
@@ -5954,9 +6050,10 @@ def _run_streamlit_app() -> None:
     mode = WORKFLOW_SINGLE_MODE if is_single_file_mode else WORKFLOW_BATCH_MODE
     with stage_status_slot:
         _render_workflow_stage_statuses(mode)
-    _render_next_stage_cta(mode, active_tab)
+    # Review places its continuation beside the confirmed decision, before technical tables.
+    if active_tab != "Review":
+        _render_next_stage_cta(mode, active_tab)
 
-    
 
 if __name__ == "__main__":
     _run_streamlit_app()

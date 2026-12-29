@@ -23,7 +23,7 @@ def render_readiness_checklist(items: Iterable[tuple[str, bool, str]]) -> None:
     rows = []
     for label, ready, detail in items:
         icon = "✓" if ready else "!"
-        status = "Ready" if ready else "Needs review"
+        status = "พร้อม" if ready else "ต้องตรวจสอบ"
         detail_html = f'<div class="tmc-check-detail">{escape(detail)}</div>' if detail else ""
         rows.append(
             f'<div class="tmc-check-item {"tmc-check-ready" if ready else "tmc-check-warn"}">'

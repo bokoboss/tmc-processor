@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
@@ -92,6 +93,28 @@ def is_supported_peak_period(start: Any, end: Any) -> bool:
     start_minute, end_minute = minute(start), minute(end)
     return (start_minute is not None and end_minute is not None
             and end_minute - start_minute == 60)
+
+
+def peak_in_window(start: Any, end: Any, window: tuple[Any, Any]) -> bool:
+    """Require a complete fixed hour inside the operator's configured search window."""
+    if not is_supported_peak_period(start, end):
+        return False
+    lower, upper = map(time_to_minutes, window)
+    first, last = time_to_minutes(start), time_to_minutes(end)
+    return (lower is not None and upper is not None and first is not None and last is not None
+            and lower <= first < last <= upper)
+
+
+def peak_options_by_window(labels: Iterable[str], windows: dict[str, tuple[Any, Any]]) -> dict[str, list[str]]:
+    """Keep only available intervals, in workbook order, for each review selector."""
+    options = {"AM": [], "PM": []}
+    for label in dict.fromkeys(labels):
+        parts = hourly_interval_label_parts(label)
+        if parts:
+            for period in options:
+                if peak_in_window(*parts, windows[period]):
+                    options[period].append("-".join(parts))
+    return options
 
 
 def _blankish(value: Any) -> bool:
