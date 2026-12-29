@@ -184,7 +184,7 @@ def test_actual_streamlit_filename_content_and_clear_lifecycle(app_test, io_coun
     assert app_test.session_state["tmc_uploaded_identity"][0] == "renamed.xlsx"
     # Existing nonempty metadata survives rename; source/download identity changes.
     assert app_test.session_state["survey_point_input"] == "first"
-    assert any(item.value == "Loaded source: renamed.xlsx" for item in app_test.caption)
+    assert any(item.value == "ไฟล์ที่เลือก · renamed.xlsx" for item in app_test.caption)
     assert "tmc_output" not in app_test.session_state
     assert io_counts["parses"] == 1
     upload(app_test, "renamed.xlsx", second)

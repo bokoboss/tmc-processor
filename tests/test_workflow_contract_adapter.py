@@ -77,10 +77,13 @@ def test_stored_workflow_readiness_matches_transition(
     assert stored.readiness == expected_readiness
 
 
-def _seed_single_state(source_bytes: bytes = b"source-a", mapping_code: str = "NB") -> None:
+def _seed_single_state(source_bytes: bytes = b"source-a", mapping_code: str = "NE") -> None:
     st.session_state.clear()
     app.initialize_setup_state_once("demo")
-    st.session_state["mapping_table"] = [{"raw_sheet": "North", "movement_code": mapping_code}]
+    st.session_state["tmc_detected_sheet_names"] = ["North"]
+    mapping = app.default_mapping_for_sheets(["North"])
+    mapping.loc[0, "movement_code"] = mapping_code
+    st.session_state["mapping_table"] = mapping.to_dict("records")
     st.session_state["tmc_processed"] = {"result": SimpleNamespace()}
     st.session_state["tmc_output"] = {"workbook_bytes": b"old"}
     st.session_state["tmc_confirmed_am_peak_start"] = "08:00"

@@ -248,30 +248,42 @@ def test_changing_selected_peak_changes_export() -> None:
     assert am_workbook["TMC_Report"]["A3"].value != pm_workbook["TMC_Report"]["A3"].value
 
 
+def _review_result_with_two_morning_hours():
+    raw = _raw_sheets()
+    extra = raw["S1"].iloc[:4].copy()
+    extra["time_start"] = [time(8, minute) for minute in (0, 15, 30, 45)]
+    extra["time_end"] = [time(8, minute) for minute in (15, 30, 45)] + [time(9)]
+    extra["count"] = 10
+    raw["S1"] = pd.concat([raw["S1"], extra], ignore_index=True)
+    return process_tmc(raw_sheets=raw, mapping=_mapping(), setup={}, detected_sheets=["S1"], generate_workbook=False)
+
+
 def test_streamlit_effective_peak_state_prefers_selected_over_recommended() -> None:
     app.st.session_state.clear()
-    app.st.session_state["tmc_processed"] = {"result": _processed()}
-    app.st.session_state["am_peak_period_select"] = "17:00-18:00"
-    app.st.session_state["tmc_confirmed_am_peak_start"] = "17:00"
-    app.st.session_state["tmc_confirmed_am_peak_end"] = "18:00"
+    app.st.session_state["tmc_processed"] = {"result": _review_result_with_two_morning_hours()}
+    app.st.session_state["am_peak_period_select"] = "08:00-09:00"
+    app.st.session_state["tmc_confirmed_am_peak_start"] = "08:00"
+    app.st.session_state["tmc_confirmed_am_peak_end"] = "09:00"
     app.st.session_state["tmc_confirmed_pm_peak_start"] = "17:00"
     app.st.session_state["tmc_confirmed_pm_peak_end"] = "18:00"
 
     state = app._single_effective_peak_state()
 
     assert state["source"] == PEAK_SELECTION_USER_CONFIRMED
-    assert state["values"]["am_peak_start"] == "17:00"
+    assert state["suggested"]["am_peak_start"] == "07:00"
+    assert state["values"]["am_peak_start"] == "08:00"
 
 
 def test_streamlit_effective_peak_state_keeps_manual_source_after_leaving_review_tab() -> None:
     app.st.session_state.clear()
-    app.st.session_state["tmc_processed"] = {"result": _processed()}
-    app.st.session_state["tmc_confirmed_am_peak_start"] = "17:00"
-    app.st.session_state["tmc_confirmed_am_peak_end"] = "18:00"
+    app.st.session_state["tmc_processed"] = {"result": _review_result_with_two_morning_hours()}
+    app.st.session_state["tmc_confirmed_am_peak_start"] = "08:00"
+    app.st.session_state["tmc_confirmed_am_peak_end"] = "09:00"
     app.st.session_state["tmc_confirmed_pm_peak_start"] = "17:00"
     app.st.session_state["tmc_confirmed_pm_peak_end"] = "18:00"
 
     state = app._single_effective_peak_state()
 
     assert state["source"] == PEAK_SELECTION_USER_CONFIRMED
-    assert state["values"]["am_peak_start"] == "17:00"
+    assert state["suggested"]["am_peak_start"] == "07:00"
+    assert state["values"]["am_peak_start"] == "08:00"

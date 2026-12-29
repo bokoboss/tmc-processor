@@ -161,10 +161,13 @@ def set_batch_disposition(state: MutableMapping[str, object], folder_name: str, 
     dispositions = get_batch_dispositions(state)
     previous = dispositions.get(name, {})
     next_value = {"disposition": str(disposition), "reason": str(reason)}
-    dispositions[name] = next_value
+    if disposition:
+        dispositions[name] = next_value
+    else:
+        dispositions.pop(name, None)
     state[BATCH_DISPOSITION_KEY] = dispositions
     state["tmc_batch_file_dispositions"] = dict(dispositions)
-    return previous != next_value
+    return previous != dispositions.get(name, {})
 
 
 def clear_batch_review_state(state: MutableMapping[str, object]) -> None:

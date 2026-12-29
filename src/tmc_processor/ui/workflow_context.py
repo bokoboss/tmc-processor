@@ -121,6 +121,8 @@ class WorkflowOperations:
     _render_hourly_pcu_line_chart: Any = None
     _render_mapping_scheme_status: Any = None
     _render_metric_strip: Any = None
+    _render_next_stage_cta: Any = None
+    _clear_batch_review_state: Any = None
     _render_pce_factor_editor: Any = None
     _render_peak_card: Any = None
     _render_qc_status: Any = None

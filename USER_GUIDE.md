@@ -25,19 +25,44 @@ from that optional check does not prevent supported Standard or Safe PNG exports
 
 ## Process a survey
 
-Follow **Data → Mapping → Analyze → Review → Export**. Upload a TMC workbook,
-check the movement mapping, analyze it, review QC and explicitly confirm AM/PM
-Peak periods before exporting. Peak Hour uses fixed whole-hour intervals, such
-as 08:00–09:00. Survey data remains at 15-minute intervals; each Peak Hour
-contains four intervals. AM/PM search windows define where whole-hour
-candidates are evaluated. Non-hour-aligned rolling Peaks are unsupported.
+Follow **Data → Mapping → Analyze → Review → Export**. On narrow screens,
+open the current step at the top of the page to switch steps.
 
-When opening a legacy rolling session, metadata, mapping, PCE and search
-windows are preserved. Its old Peak selections are not reused or rounded;
-run Analyze, Review and explicitly confirm AM/PM Peaks again.
+1. **Data** — Choose a survey Excel file. The report header fields are optional.
+   To resume a Single project, open **เปิดงานเดิม / บันทึก Session** in the sidebar.
+2. **Mapping** — Choose **นำเข้า / ใช้ Mapping ซ้ำ** above the Single editor to
+   load an Excel mapping or a JSON preset. To map by hand, select the approach
+   and movement for each included sheet. Check the completed sheet count and
+   use **ไปที่ชีตแรกที่ยังขาด** in Basic view to jump to the first gap.
+3. **Analyze** — Check the AM and PM search windows and run the analysis.
+   Each window must contain a complete clock hour. For example, 08:00–09:00
+   uses four 15-minute survey intervals. To change the windows, run Analyze
+   again and review the new results.
+4. **Review** — Check QC and the chart. Each list offers whole hours available
+   inside its own window. Confirm both periods explicitly. If you edit them
+   later, the report keeps the last confirmed periods until you confirm again.
+   Returning to Single Review restores the confirmed periods.
+5. **Export** — Check the confirmed periods or the Batch file count. Generate
+   the report, then use the download button near the top of the page.
 
-Batch mode processes multiple days of the same
-survey point with a shared mapping.
+Opening a session with rolling or out-of-window Peaks preserves the setup,
+mapping, PCE and search windows. Run Analyze and confirm new Peaks in Review.
+The app does not round the old selections into a different hour.
+
+### Reviewing a Batch
+
+Use Batch for multiple days at the same survey point with one shared preset.
+The default queue lists pending files and analysis failures. Check the filename
+beside the confirmation button. Confirming one file advances to the next
+pending file. Failed files have diagnostic details and no Peak controls.
+The bulk action accepts the suggested hours for eligible pending files with
+no QC errors or warnings. Review any exceptions individually.
+
+To omit a file, expand **ยกเว้นไฟล์นี้จาก ZIP** and give a reason. Choose
+**ทุกไฟล์** to revisit a confirmation or restore an excluded file. Once the
+queue is complete, check the number of files to include and generate the ZIP.
+
+### Report formats and downloads
 
 **Standard** preserves the supplied Excel report template when it supports the
 confirmed Peak. **Safe PNG** puts chart images into a generated workbook and

@@ -16,7 +16,7 @@ from .mapping import clean_mapping
 from .metadata import APP_VERSION, TEMPLATE_VERSION
 from .movement_scheme import MOVEMENT_SCHEME_V1, normalize_movement_code_scheme
 from .pcu import normalize_pce_factors, validate_pce_factors
-from .time_utils import is_supported_peak_period
+from .time_utils import is_supported_peak_period, peak_in_window
 from .application.state import clear_single_review_state
 from .workflow_state import WorkflowState, WorkflowTransition, readiness_after_transition
 
@@ -85,13 +85,24 @@ class ProjectSessionLoadResult:
     warnings: tuple[str, ...] = ()
 
 
-def _requires_peak_reanalysis(session: dict[str, Any]) -> bool:
+def _requires_peak_reanalysis(session: dict[str, Any], *, restoring: bool = True) -> bool:
     peaks = session.get("peaks") if isinstance(session.get("peaks"), dict) else {}
     if session.get("peak_reanalysis_required") or peaks.get("peak_mode", DEFAULT_PEAK_MODE) != DEFAULT_PEAK_MODE:
         return True
-    return any((peaks.get(f"{period}_peak_start") or peaks.get(f"{period}_peak_end"))
-               and not is_supported_peak_period(peaks.get(f"{period}_peak_start"), peaks.get(f"{period}_peak_end"))
-               for period in ("am", "pm"))
+    for period, default in (("am", AM_WINDOW), ("pm", PM_WINDOW)):
+        start, end = peaks.get(f"{period}_peak_start"), peaks.get(f"{period}_peak_end")
+        if not (start or end):
+            continue
+        # Export callers can supply search windows separately from serialized metadata.
+        # Restoring a session into the interactive workflow uses its saved or default windows.
+        if restoring:
+            window = (peaks.get(f"{period}_peak_window_start") or default[0],
+                      peaks.get(f"{period}_peak_window_end") or default[1])
+            if not peak_in_window(start, end, window):
+                return True
+        elif not is_supported_peak_period(start, end):
+            return True
+    return False
 
 
 LEGACY_PEAK_WARNING = (
@@ -183,7 +194,7 @@ def build_project_session(
     """Build a JSON-serializable project session without embedding workbook bytes."""
 
     now = _utc_now_text()
-    if _requires_peak_reanalysis({"peaks": peak_settings or {}}):
+    if _requires_peak_reanalysis({"peaks": peak_settings or {}}, restoring=False):
         raise ProjectSessionError("New project sessions require fixed_hourly and valid whole-hour Peak selections.")
     peak_values = _copy_known_fields(peak_settings, PEAK_FIELDS)
     for key in (

@@ -270,7 +270,7 @@ def test_streamlit_apptest_keeps_analysis_actions_in_analyze_stage(monkeypatch) 
     single.run(timeout=30)
     stage_buttons = [button for button in single.button if button.key.startswith("workflow_tab_")]
     assert [button.label for button in stage_buttons] == app.workflow_stages_for_mode(app.WORKFLOW_SINGLE_MODE)
-    assert "Clear source" in [button.label for button in single.button]
+    assert "ล้างไฟล์ต้นทาง" in [button.label for button in single.button]
 
     _button_by_label(single, "Mapping").click()
     single.run(timeout=30)
@@ -284,11 +284,11 @@ def test_streamlit_apptest_keeps_analysis_actions_in_analyze_stage(monkeypatch) 
     batch.run(timeout=30)
     batch.radio[0].set_value(batch.radio[0].options[1])
     batch.run(timeout=30)
-    assert "Clear Batch sources" in [button.label for button in batch.button]
+    assert "ล้างไฟล์ Batch ทั้งหมด" in [button.label for button in batch.button]
     _button_by_label(batch, "Mapping").click()
     batch.run(timeout=30)
     assert _widget_by_key(batch.file_uploader, "batch_mapping_preset_upload")
-    assert "Clear Mapping Preset" in [button.label for button in batch.button]
+    assert "ล้าง Mapping Preset" in [button.label for button in batch.button]
     assert "วิเคราะห์ Batch" not in [button.label for button in batch.button]
 
     _button_by_label(batch, "Analyze").click()
@@ -299,7 +299,12 @@ def test_streamlit_apptest_keeps_analysis_actions_in_analyze_stage(monkeypatch) 
 def _assert_analyze_setup_values(at: AppTest, expected: dict[str, object]) -> None:
     for field in ("am_peak_window_start", "am_peak_window_end", "pm_peak_window_start", "pm_peak_window_end"):
         widget_key = app.SETUP_FIELD_WIDGET_KEYS[field]
-        assert _widget_by_key(at.time_input, widget_key).value == expected[field]
+        widget = _widget_by_key(at.time_input, widget_key)
+        assert widget.value == expected[field]
+        # On mounting, the browser uses the serialized initial value, which
+        # can differ from the Python value when a key survives navigation.
+        shown = widget.proto.value if widget.proto.set_value else widget.proto.default
+        assert shown[:5] == expected[field].strftime("%H:%M")
     assert all(widget.key != app.SETUP_FIELD_WIDGET_KEYS["peak_mode"] for widget in at.selectbox)
     assert at.session_state[app.SETUP_STATE_KEY]["peak_mode"] == expected["peak_mode"]
     assert all(widget.key != app.SETUP_FIELD_WIDGET_KEYS["survey_period"] for widget in at.text_input)
@@ -508,7 +513,7 @@ def test_streamlit_apptest_explicit_single_clear_removes_upload_and_invalidates_
     at.run(timeout=60)
 
     assert app.SINGLE_SOURCE_UPLOAD_STATE_KEY in at.session_state
-    clear_button = _button_by_label(at, "Clear source")
+    clear_button = _button_by_label(at, "ล้างไฟล์ต้นทาง")
     assert clear_button.disabled is False
     clear_button.click()
     at.run(timeout=60)
@@ -557,7 +562,7 @@ def test_streamlit_apptest_batch_clear_controls_remove_canonical_inputs(monkeypa
     at.run(timeout=60)
 
     assert app.BATCH_SOURCE_UPLOAD_STATE_KEY in at.session_state
-    _button_by_label(at, "Clear Batch sources").click()
+    _button_by_label(at, "ล้างไฟล์ Batch ทั้งหมด").click()
     at.run(timeout=60)
 
     assert app.BATCH_SOURCE_UPLOAD_STATE_KEY not in at.session_state
@@ -589,7 +594,7 @@ def test_streamlit_apptest_batch_clear_controls_remove_canonical_inputs(monkeypa
     at.run(timeout=60)
 
     assert app.BATCH_MAPPING_PRESET_UPLOAD_STATE_KEY in at.session_state
-    _button_by_label(at, "Clear Mapping Preset").click()
+    _button_by_label(at, "ล้าง Mapping Preset").click()
     at.run(timeout=60)
 
     assert app.BATCH_MAPPING_PRESET_UPLOAD_STATE_KEY not in at.session_state
