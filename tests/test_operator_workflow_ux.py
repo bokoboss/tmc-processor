@@ -149,7 +149,8 @@ def test_compact_navigation_tracks_the_active_stage_and_saved_windows(batch):
     assert not at.exception and at.session_state["active_workflow_tab"] == "Analyze"
     at.time_input(key="am_peak_window_start_input").set_value(time(8)).run()
     _stage(at, "Mapping")
-    assert stage_picker().value == "Mapping"
+    assert stage_picker().value == at.session_state["active_workflow_tab"] == "Mapping"
+    assert not at.time_input
     stage_picker().select("Analyze").run()
     assert not at.exception and stage_picker().value == "Analyze"
     assert at.time_input(key="am_peak_window_start_input").value == time(8)

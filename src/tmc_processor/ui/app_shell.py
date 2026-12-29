@@ -991,17 +991,20 @@ def render_workflow_navigation() -> str:
     with st.container(key="tmc_desktop_nav"):
         selected_tab = render_workflow_tab_nav(active_tab, stages)
     with st.container(key="tmc_mobile_nav"):
-        stage = st.selectbox(
+        # Only a user change in the picker may navigate. A remembered value
+        # must not undo navigation from a desktop tab or a next-step button.
+        picker_key = "workflow_mobile_stage"
+        if st.session_state.get(picker_key) != selected_tab:
+            st.session_state[picker_key] = selected_tab
+        st.selectbox(
             "เปลี่ยนขั้นตอน",
             stages,
-            index=stages.index(selected_tab),
+            key=picker_key,
+            on_change=lambda: set_active_tab(st.session_state[picker_key]),
             format_func=lambda name: f"ขั้น {stages.index(name) + 1}/{len(stages)} · {name}",
             label_visibility="collapsed",
         )
-        if stage != selected_tab:
-            set_active_tab(stage)
-            st.rerun()
-    return set_active_tab(selected_tab)
+    return selected_tab
 
 
 def apply_single_export_mode_change(selected_mode: str, previous_mode: str | None) -> bool:

@@ -23,13 +23,23 @@ class _FacadeModule(types.ModuleType):
     """Keep legacy monkeypatch seams pointed at the shell implementation."""
 
     def __setattr__(self, name: str, value: object) -> None:
-        super().__setattr__(name, value)
         if (
             name != "_app_shell"
             and not (name.startswith("__") and name.endswith("__"))
             and hasattr(_app_shell, name)
         ):
+            # A delegated name initially has no local binding. Remember the
+            # first shell value across nested assignments until deletion.
+            originals = self.__dict__.setdefault("_forwarded_originals", {})
+            originals.setdefault(name, getattr(_app_shell, name))
             setattr(_app_shell, name, value)
+        super().__setattr__(name, value)
+
+    def __delattr__(self, name: str) -> None:
+        super().__delattr__(name)
+        originals = self.__dict__.get("_forwarded_originals", {})
+        if name in originals:
+            setattr(_app_shell, name, originals.pop(name))
 
 
 # Streamlit executes this file as __main__; only imports need the legacy facade.

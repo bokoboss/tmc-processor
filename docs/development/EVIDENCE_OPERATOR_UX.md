@@ -46,7 +46,7 @@ was needed.
 - **Regression** — Exercise both modes, both movement schemes, real workbooks
   and the existing export paths. Preserve private inputs and sample templates.
 
-## Verification results
+## Local verification of the UX commit
 
 All commands below ran from the repository root with the project virtual
 environment. Log and screenshot names are relative to the ignored local
@@ -118,6 +118,43 @@ python -m streamlit run outputs/ux-audit-20261228/demo_review.py --server.headle
   The same test passed in a fresh process. The focused run and the complete
   run on the unchanged files retain the original inspection assertion.
 
+## CI compatibility fix
+
+[CI run 154](https://github.com/bokoboss/tmc-processor/actions/runs/52473442275)
+on `7d3ba83` reported the same 62 failing cases on both Windows runners and
+Linux. The first failure reproduced in isolation with pytest 9.2.0. When
+reverting a patch to a delegated attribute, pytest removed the temporary
+binding from the imported `app` module. The corresponding function in
+`app_shell` still pointed at a test double, so subsequent UI tests saw an
+empty page. The original test passed with pytest 9.1.1.
+
+The import facade now saves the original shell value across nested
+assignments and restores it on deletion. The Streamlit `__main__` entrypoint
+remains unchanged. A new regression covers direct deletion and subsequent
+dynamic lookup. It failed before the fix and passed afterwards. The original
+assertions, CI matrix and dependency ranges remain in place.
+
+The following command passed all 24 tests with both the project environment
+and a local pytest 9.2.0 / Streamlit 1.69.0 environment.
+
+```powershell
+python -X utf8 -m pytest tests/test_app_runtime.py tests/test_application_architecture.py -q
+```
+
+Replaying the failed cases then exposed a separate issue on Streamlit 1.69.0.
+After a switch from the compact picker to a desktop tab, the picker could
+replay an older selection during the rerun. Both Single and Batch returned
+to Analyze instead of showing Mapping. The picker now follows the active
+stage and only requests navigation through its change callback. The test
+checks the displayed selection, active stage, absence of Analyze controls
+in Mapping and preservation of the edited search window when returning.
+
+On Windows with Python 3.12.10, the 62 failed cases plus the new deletion
+regression passed together on both local dependency overlays. Each used
+pytest 9.2.0 and pluggy 1.7.0. Streamlit 1.65.0 passed 63/63 in 94.79 s,
+and Streamlit 1.69.0 passed 63/63 in 96.05 s. The overlays are isolated
+from the project's installed environment. The full suite now has 660 cases.
+
 ## Browser and engineering observations
 
 Chrome at 1366 × 768 showed a 1/4 Mapping as incomplete. The first-gap link
@@ -146,6 +183,8 @@ and after. Only `.gitkeep` is tracked under `samples/raw/`.
 
 ## Changed files
 
+- `app.py` and `tests/test_app_runtime.py` cover the import facade's restore
+  behavior identified by CI.
 - Under `src/tmc_processor/`, `application/state.py`, `session.py` and `time_utils.py`
   handle Batch disposition cleanup, session compatibility and window checks.
 - Under `src/tmc_processor/ui/`, `app_shell.py`, `workflow_context.py`,
