@@ -30,6 +30,10 @@ The app uses entry point `app.py` and Python 3.12.
 Root `requirements.txt` installs `-e .`, keeping dependencies authoritative in
 the setuptools-style `pyproject.toml` and making the `src/` package importable.
 Community Cloud tries uv and falls back to pip; the Linux CI job validates both.
+Cloud can report multiple dependency files because it recognizes both filenames.
+With `app.py` at the root, it selects `requirements.txt` ahead of `pyproject.toml`.
+The expected install log shows uv or pip using `requirements.txt`. A switch to
+Poetry or another manifest needs investigation before accepting a deployment.
 See the official [dependency installation documentation](https://docs.streamlit.io/deploy/streamlit-community-cloud/deploy-your-app/app-dependencies).
 The existing `.streamlit/config.toml` supplies the theme. No secrets, Excel COM,
 database, permanent uploaded-file store or Vercel configuration are required.
