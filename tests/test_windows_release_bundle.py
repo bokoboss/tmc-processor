@@ -21,6 +21,8 @@ spec.loader.exec_module(release)
 def test_runtime_bundle_is_complete_deterministic_and_private_files_stay_out(tmp_path):
     source = tmp_path / "source"
     for name in release.RUNTIME_FILES:
+        if name.startswith("src/"):
+            continue  # Copied with the rest of the source tree below.
         target = source / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / name, target)
@@ -62,6 +64,9 @@ def test_extracted_windows_bundle_resolves_support_qr_and_contains_v1_v2_runtime
 
     for path in (
         "start_tmc_processor.bat",
+        "src/tmc_processor/fonts/Sarabun-Regular.ttf",
+        "src/tmc_processor/fonts/Sarabun-Bold.ttf",
+        "src/tmc_processor/fonts/OFL.txt",
         "templates/four_leg_tmc_report_template.xlsx",
         "templates/four_leg_tmc_report_template_map.json",
         "templates/four_leg_tmc_report_template_approach_v2.xlsx",
@@ -79,10 +84,16 @@ def test_extracted_windows_bundle_resolves_support_qr_and_contains_v1_v2_runtime
     assert extracted_support.resolve_support_qr_path() == extracted_qr
 
 
+@pytest.mark.parametrize("name", release.FONT_SHA256)
+def test_bundle_rejects_modified_font_binaries(name):
+    with pytest.raises(ValueError, match="Unexpected font content"):
+        release.validate_content(name, (ROOT / name).read_bytes() + b"modified")
+
+
 def test_missing_required_support_qr_fails_before_build(tmp_path):
     source = tmp_path / "source"
     for name in release.RUNTIME_FILES:
-        if name == "assets/support_qr.png":
+        if name == "assets/support_qr.png" or name.startswith("src/"):
             continue
         target = source / name
         target.parent.mkdir(parents=True, exist_ok=True)

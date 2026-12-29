@@ -2,17 +2,13 @@
 
 from __future__ import annotations
 
-from io import BytesIO
 from pathlib import Path
 from typing import Any, Mapping
 
-import matplotlib
-
-matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 import pandas as pd
 
+from ._report_png import write_report_png
 from .time_utils import hourly_interval_rows
 
 
@@ -26,28 +22,6 @@ CHART_PRIMARY_SOFT = "#E8EFE7"
 CHART_PM_SOFT = "#F2E5D1"
 CHART_GRID_COLOR = "#E6E1D8"
 CHART_TEXT_COLOR = "#151713"
-
-
-def _configure_fonts() -> None:
-    plt.rcParams["font.family"] = "sans-serif"
-    plt.rcParams["font.sans-serif"] = [
-        "Leelawadee UI",
-        "Tahoma",
-        "Noto Sans Thai",
-        "Arial Unicode MS",
-        "DejaVu Sans",
-    ]
-    plt.rcParams["axes.unicode_minus"] = False
-
-
-def _write_png(fig, output_path: str | Path | None = None) -> bytes:
-    buffer = BytesIO()
-    fig.savefig(buffer, format="png", dpi=180, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
-    png = buffer.getvalue()
-    if output_path is not None:
-        Path(output_path).write_bytes(png)
-    return png
 
 
 def _first_column(frame: pd.DataFrame) -> str | None:
@@ -87,7 +61,6 @@ def hourly_pcu_chart_png(
 ) -> bytes:
     """Create an hourly PCU line chart from the Hourly_Movement_PCU table."""
 
-    _configure_fonts()
     chart_data = _without_total_rows(hourly_movement_pcu)
     time_column = _first_column(chart_data)
 
@@ -102,7 +75,8 @@ def hourly_pcu_chart_png(
     x_labels = chart_data[time_column].astype(str).tolist()
     y_values = _coerce_number(chart_data["Total"])
 
-    fig, ax = plt.subplots(figsize=(10, 5.2))
+    fig = Figure(figsize=(10, 5.2))
+    ax = fig.subplots()
     normalized_labels = [_normalize_time_label(label) for label in x_labels]
     for peak_label, color, fill, caption in (
         (_setup_peak_label(setup, "am"), CHART_PRIMARY_COLOR, CHART_PRIMARY_SOFT, "AM Peak"),
@@ -112,12 +86,19 @@ def hourly_pcu_chart_png(
         if normalized_peak and normalized_peak in normalized_labels:
             index = normalized_labels.index(normalized_peak)
             ax.axvspan(index - 0.35, index + 0.35, color=fill, alpha=0.72, linewidth=0)
-            ax.axvline(index, color=color, linewidth=1.4, alpha=0.72)
-            if len(y_values):
-                ax.annotate(caption, (index, max(float(y_values.max()), 1)), textcoords="offset points", xytext=(0, 8), ha="center", fontsize=9, color=color)
+            ax.vlines(index, 0, y_values.iloc[index], color=color, linewidth=1.4, alpha=0.72)
+            # Reserve a separate row above the point values, even at the daily maximum.
+            ax.annotate(
+                caption, (index, 1), xycoords=("data", "axes fraction"),
+                textcoords="offset points", xytext=(0, -4), ha="center", va="top",
+                fontsize=9, fontweight="bold", color=color,
+            )
     ax.plot(x_labels, y_values, color=CHART_PRIMARY_COLOR, linewidth=2.4, marker="o", markersize=4.8, label="PCU รวม")
     ax.fill_between(range(len(x_labels)), y_values.to_numpy(), color=CHART_PRIMARY_SOFT, alpha=0.52)
-    ax.set_title("ปริมาณจราจรรายชั่วโมง (PCU)", fontsize=16, fontweight="bold", pad=14, color=CHART_TEXT_COLOR)
+    ax.set_title(
+        _chart_title("ปริมาณจราจรรายชั่วโมง (PCU)", setup),
+        fontsize=16, fontweight="bold", pad=14, color=CHART_TEXT_COLOR,
+    )
     ax.set_xlabel("เวลา", fontsize=12)
     ax.set_ylabel("ปริมาณจราจร (PCU/ชม.)", fontsize=12)
     ax.grid(axis="y", color=CHART_GRID_COLOR, linewidth=0.8)
@@ -125,15 +106,17 @@ def hourly_pcu_chart_png(
     ax.spines[["left", "bottom"]].set_color(CHART_GRID_COLOR)
     ax.tick_params(axis="x", rotation=35)
     ax.tick_params(axis="both", colors=CHART_TEXT_COLOR)
+    ax.margins(y=0.18)
     ax.set_ylim(bottom=0)
-    ax.set_title(_chart_title(ax.get_title(), setup), fontsize=16, fontweight="bold", pad=14)
 
     for index, value in enumerate(y_values):
         if value:
-            ax.annotate(f"{value:,.0f}", (index, value), textcoords="offset points", xytext=(0, 7), ha="center", fontsize=9)
+            ax.annotate(
+                f"{value:,.0f}", (index, value), textcoords="offset points", xytext=(0, 7),
+                ha="center", fontsize=9, bbox={"facecolor": "white", "edgecolor": "none", "pad": 0.5, "alpha": 0.9},
+            )
 
-    fig.tight_layout()
-    return _write_png(fig, output_path)
+    return write_report_png(fig, output_path)
 
 
 def _vehicle_columns(frame: pd.DataFrame) -> tuple[str, str, str, str | None]:
@@ -151,7 +134,6 @@ def vehicle_composition_chart_png(
 ) -> bytes:
     """Create a horizontal bar chart from the Vehicle_Composition_Report table."""
 
-    _configure_fonts()
     chart_data = vehicle_composition_report.copy()
 
     if chart_data.empty:
@@ -169,10 +151,14 @@ def vehicle_composition_chart_png(
     chart_data = chart_data.sort_values(percent_column, ascending=True)
 
     height = max(4.8, 0.38 * len(chart_data) + 1.8)
-    fig, ax = plt.subplots(figsize=(10, height))
+    fig = Figure(figsize=(10, height))
+    ax = fig.subplots()
     colors = [CHART_PM_COLOR if index % 2 else CHART_PRIMARY_COLOR for index in range(len(chart_data))]
     bars = ax.barh(chart_data[label_column].astype(str), chart_data[percent_column], color=colors, alpha=0.88)
-    ax.set_title("สัดส่วนประเภทยานพาหนะ", fontsize=16, fontweight="bold", pad=14, color=CHART_TEXT_COLOR)
+    ax.set_title(
+        _chart_title("สัดส่วนประเภทยานพาหนะ", setup),
+        fontsize=16, fontweight="bold", pad=14, color=CHART_TEXT_COLOR,
+    )
     ax.set_xlabel("สัดส่วน (%)", fontsize=12)
     ax.set_ylabel("ประเภทยานพาหนะ", fontsize=12)
     ax.grid(axis="x", color=CHART_GRID_COLOR, linewidth=0.8)
@@ -180,7 +166,6 @@ def vehicle_composition_chart_png(
     ax.spines[["left", "bottom"]].set_color(CHART_GRID_COLOR)
     ax.tick_params(axis="both", colors=CHART_TEXT_COLOR)
     ax.set_xlim(left=0)
-    ax.set_title(_chart_title(ax.get_title(), setup), fontsize=16, fontweight="bold", pad=14)
     ax.xaxis.set_major_formatter(lambda value, _position: f"{value * 100:.0f}%")
 
     for bar in bars:
@@ -195,8 +180,7 @@ def vehicle_composition_chart_png(
                 fontsize=9,
             )
 
-    fig.tight_layout()
-    return _write_png(fig, output_path)
+    return write_report_png(fig, output_path)
 
 
 def report_chart_pngs(

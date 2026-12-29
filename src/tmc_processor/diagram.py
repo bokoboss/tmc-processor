@@ -4,18 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import time
-from io import BytesIO
 from pathlib import Path
 from typing import Any, Mapping
 
-import matplotlib
-
-matplotlib.use("Agg")
-
-import matplotlib.pyplot as plt
+from matplotlib.figure import Figure
 from matplotlib.patches import FancyArrowPatch, Polygon, Rectangle
 import pandas as pd
 
+from ._report_png import write_report_png
 from .movement_scheme import (
     APPROACH_MOVEMENT_CODES,
     approach_direction_label,
@@ -71,28 +67,6 @@ class DiagramConfig:
     survey_period_text: str = "07.00-19.00 น."
     caption_text: str = ""
     show_u_turn: bool = True
-
-
-def _configure_fonts() -> None:
-    plt.rcParams["font.family"] = "sans-serif"
-    plt.rcParams["font.sans-serif"] = [
-        "Leelawadee UI",
-        "Tahoma",
-        "Noto Sans Thai",
-        "Arial Unicode MS",
-        "DejaVu Sans",
-    ]
-    plt.rcParams["axes.unicode_minus"] = False
-
-
-def _write_png(fig, output_path: str | Path | None = None) -> bytes:
-    buffer = BytesIO()
-    fig.savefig(buffer, format="png", dpi=180, bbox_inches="tight", facecolor="white")
-    plt.close(fig)
-    png = buffer.getvalue()
-    if output_path is not None:
-        Path(output_path).write_bytes(png)
-    return png
 
 
 def _first_column(frame: pd.DataFrame) -> str | None:
@@ -299,7 +273,6 @@ def render_v2_movement_diagram_png(diagram_data: pd.DataFrame) -> bytes:
     geometry and left/right placement needs a separately tested coordinate model.
     """
 
-    _configure_fonts()
     frame = _v2_diagram_frame(diagram_data)
     lookup = {row.movement_code: row for row in frame.itertuples(index=False)}
     groups = [
@@ -315,7 +288,8 @@ def render_v2_movement_diagram_png(diagram_data: pd.DataFrame) -> bytes:
         "U-turn": "U-turn",
     }
 
-    fig, axes = plt.subplots(2, 2, figsize=(12, 8))
+    fig = Figure(figsize=(12, 8))
+    axes = fig.subplots(2, 2)
     fig.patch.set_facecolor("white")
     for ax, (title, codes) in zip(axes.flat, groups):
         ax.set_xlim(0, 4)
@@ -379,8 +353,7 @@ def render_v2_movement_diagram_png(diagram_data: pd.DataFrame) -> bytes:
         fontsize=10,
         color="#4B5563",
     )
-    fig.tight_layout(rect=(0.02, 0.05, 0.98, 0.94), h_pad=2.0, w_pad=1.2)
-    return _write_png(fig)
+    return write_report_png(fig, rect=(0.02, 0.05, 0.98, 0.94), h_pad=2.0, w_pad=1.2)
 
 
 def _summary_values(hourly_movement_pcu: pd.DataFrame, peaks: pd.DataFrame) -> dict[str, int]:
@@ -405,8 +378,8 @@ def _draw_road(ax) -> None:
     ax.add_patch(Rectangle((42, 0), 16, 100, facecolor="white", edgecolor="none", zorder=0))
     ax.add_patch(Rectangle((0, 42), 100, 16, facecolor="white", edgecolor="none", zorder=0))
     for x in (42, 58):
-        ax.plot([x, x], [0, 42], color="black", linewidth=4, solid_capstyle="butt")
-        ax.plot([x, x], [58, 100], color="black", linewidth=4, solid_capstyle="butt")
+        ax.plot([x, x], [1, 42], color="black", linewidth=4, solid_capstyle="butt")
+        ax.plot([x, x], [58, 99], color="black", linewidth=4, solid_capstyle="butt")
     for y in (42, 58):
         ax.plot([0, 42], [y, y], color="black", linewidth=4, solid_capstyle="butt")
         ax.plot([58, 100], [y, y], color="black", linewidth=4, solid_capstyle="butt")
@@ -433,24 +406,25 @@ def _draw_arrow(ax, start: tuple[float, float], end: tuple[float, float], color:
 
 def _draw_direction_labels(ax, config: DiagramConfig) -> None:
     yellow = "#F0C419"
-    _draw_arrow(ax, (52, 93), (52, 82), yellow, 3.0)
-    _draw_arrow(ax, (48, 7), (48, 18), yellow, 3.0)
+    _draw_arrow(ax, (52, 80), (52, 73), yellow, 3.0)
+    _draw_arrow(ax, (48, 20), (48, 27), yellow, 3.0)
     _draw_arrow(ax, (7, 52), (18, 52), yellow, 3.0)
     _draw_arrow(ax, (93, 48), (82, 48), yellow, 3.0)
-    ax.text(54, 87, config.north_label, fontsize=10, va="center", ha="left", color="#333333")
-    ax.text(46, 13, config.south_label, fontsize=10, va="center", ha="right", color="#333333")
+    # Keep the road names and destinations clear of the four approach tables.
+    ax.text(71, 95, config.north_label, fontsize=10, va="center", ha="left", color="#333333")
+    ax.text(71, 10, config.south_label, fontsize=10, va="center", ha="left", color="#333333")
     ax.text(13, 54, config.west_label, fontsize=10, va="bottom", ha="center", color="#333333")
     ax.text(87, 46, config.east_label, fontsize=10, va="top", ha="center", color="#333333")
-    ax.text(60, 75, config.north_road, fontsize=10, va="center", ha="left", rotation=90, color="#333333")
-    ax.text(40, 25, config.south_road, fontsize=10, va="center", ha="right", rotation=90, color="#333333")
+    ax.text(71, 91, config.north_road, fontsize=10, va="center", ha="left", color="#333333")
+    ax.text(71, 6, config.south_road, fontsize=10, va="center", ha="left", color="#333333")
     ax.text(25, 39, config.west_road, fontsize=10, va="top", ha="center", color="#333333")
-    ax.text(75, 61, config.east_road, fontsize=10, va="bottom", ha="center", color="#333333")
+    ax.text(75, 39, config.east_road, fontsize=10, va="top", ha="center", color="#333333")
 
 
 def _draw_compass(ax) -> None:
-    ax.text(88, 91, "N", ha="center", va="bottom", fontsize=13, fontweight="bold")
-    ax.add_patch(Polygon([(88, 89), (85.8, 83), (88, 84.3), (90.2, 83)], closed=True, facecolor="black"))
-    ax.plot([88, 88], [78, 83.8], color="black", linewidth=1.5)
+    ax.text(88, 31, "N", ha="center", va="bottom", fontsize=13, fontweight="bold")
+    ax.add_patch(Polygon([(88, 29), (85.8, 23), (88, 24.3), (90.2, 23)], closed=True, facecolor="black"))
+    ax.plot([88, 88], [18, 23.8], color="black", linewidth=1.5)
 
 
 def _draw_title_and_summary(
@@ -459,8 +433,7 @@ def _draw_title_and_summary(
     summary: Mapping[str, int],
 ) -> None:
     title = " ".join(part for part in [config.tmc_id, config.tmc_name] if str(part).strip())
-    ax.add_patch(Rectangle((2, 88), 35, 10, facecolor="white", edgecolor="black", linewidth=1.2))
-    ax.text(3.5, 95.5, title or "TMC movement diagram", fontsize=12, fontweight="bold", ha="left", va="center")
+    ax.set_title(title or "TMC movement diagram", fontsize=14, fontweight="bold", pad=10)
     ax.text(3.5, 91.5, f"Survey date: {config.survey_date_text}", fontsize=10, ha="left", va="center")
 
     ax.add_patch(Rectangle((2, 2), 26, 12, facecolor="#F8FAFC", edgecolor="black", linewidth=1.0))
@@ -483,9 +456,9 @@ def _draw_movement_table(
     values: Mapping[str, Mapping[str, int]],
     title: str,
 ) -> None:
-    cell_w = 7.0
+    cell_w = 6.0
     row_h = 3.6
-    label_w = 16.0
+    label_w = 14.0
     width = label_w + cell_w * len(movements)
     height = row_h * 4 + 4.0
     ax.add_patch(Rectangle((x, y), width, height, facecolor="white", edgecolor="black", linewidth=1.1, zorder=4))
@@ -545,12 +518,12 @@ def generate_four_leg_tmc_diagram(
 ) -> bytes:
     """Generate a report-ready standard four-leg TMC movement diagram PNG."""
 
-    _configure_fonts()
     cfg = _config_from_mapping(config)
     values = movement_diagram_values(hourly_movement_pcu, peaks)
     summary = _summary_values(hourly_movement_pcu, peaks)
 
-    fig, ax = plt.subplots(figsize=(11, 8.5))
+    fig = Figure(figsize=(11, 8.5))
+    ax = fig.subplots()
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 100)
     ax.set_aspect("equal")
@@ -562,8 +535,8 @@ def generate_four_leg_tmc_diagram(
     _draw_title_and_summary(ax, cfg, summary)
 
     tables = {
-        "North approach": (28, 73, APPROACH_TABLES["N"]),
-        "South approach": (28, 7, APPROACH_TABLES["S"]),
+        "North approach": (31, 81, APPROACH_TABLES["N"]),
+        "South approach": (31, 1, APPROACH_TABLES["S"]),
         "West approach": (2, 61, APPROACH_TABLES["W"]),
         "East approach": (62, 61, APPROACH_TABLES["E"]),
     }
@@ -579,5 +552,4 @@ def generate_four_leg_tmc_diagram(
     )
     ax.text(50, -2.5, caption, ha="center", va="top", fontsize=12)
 
-    fig.tight_layout(pad=0.6)
-    return _write_png(fig, output_path)
+    return write_report_png(fig, output_path, pad=0.6)
