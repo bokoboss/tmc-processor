@@ -302,6 +302,7 @@ def test_confirmed_peak_requires_each_included_source_even_if_all_omit_a_slot():
     assert missing.detail.str.contains("affected_peaks=AM,PM").all()
 
 
+@pytest.mark.filterwarnings("error::RuntimeWarning")
 @pytest.mark.parametrize("value", [" ", "0", "not-a-count", float("inf")])
 def test_wide_count_states_are_not_lost_before_qc(value):
     raw = {sheet: pd.DataFrame(dict(time_start=[time(7, m) for m in (0, 15, 30, 45)],
@@ -313,6 +314,12 @@ def test_wide_count_states_are_not_lost_before_qc(value):
         assert expected in set(result.qc.check)
     else:
         assert not result.qc.check.isin(["source_blank_count", "source_invalid_count"]).any()
+    if value == float("inf"):
+        for peaks in (result.peaks, process(raw, confirmed=True).peaks):
+            assert peaks.period.tolist() == ["AM", "PM"]
+            assert peaks.hourly_pcu.eq(float("inf")).all()
+            assert peaks.max_15min_pcu.eq(float("inf")).all()
+            assert peaks.phf.isna().all()
 
 
 def test_native_template_export_retains_actionable_source_qc():

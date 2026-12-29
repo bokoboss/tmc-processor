@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 import hashlib
-import warnings
 from pathlib import Path
 from zipfile import ZipFile
 
-from openpyxl import load_workbook
+from template_workbooks import load_template_layout
 
 from scripts.inspect_template_package import inventory_package, patch_one_cell, worksheet_part_for_name
 from tmc_processor.report_template import DEFAULT_TEMPLATE_MAP_PATH, DEFAULT_TEMPLATE_PATH, load_template_map
@@ -15,12 +14,6 @@ from tmc_processor.template_audit import iter_formula_cells
 def _parts(path: Path) -> dict[str, bytes]:
     with ZipFile(path) as archive:
         return {name: archive.read(name) for name in archive.namelist()}
-
-
-def _load(path: Path):
-    with warnings.catch_warnings():
-        warnings.filterwarnings("ignore", message="DrawingML support is incomplete.*", category=UserWarning)
-        return load_workbook(path, data_only=False)
 
 
 def test_one_cell_ooxml_patch_preserves_every_other_template_part(tmp_path: Path) -> None:
@@ -56,7 +49,7 @@ def test_one_cell_ooxml_patch_preserves_every_other_template_part(tmp_path: Path
         assert all(after[name] == before[name] for name in before if name.startswith(prefix))
 
     assert iter_formula_cells(output) == iter_formula_cells(source)
-    original, patched = _load(source), _load(output)
+    original, patched = load_template_layout(source), load_template_layout(output)
     try:
         assert patched.sheetnames == original.sheetnames
         old_sheet, new_sheet = original["Summary"], patched["Summary"]

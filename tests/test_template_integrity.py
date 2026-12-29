@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from zipfile import ZipFile
 
 from openpyxl import load_workbook
 from openpyxl.utils import range_boundaries
+import pytest
 
+from template_workbooks import load_template_layout
 from tmc_processor.diagram import MOVEMENT_CODES
 from tmc_processor.movement_scheme import APPROACH_MOVEMENT_CODES, MOVEMENT_SCHEME_V1, MOVEMENT_SCHEME_V2
 from tmc_processor.template_integrity import (
@@ -81,12 +84,28 @@ def test_v2_template_map_does_not_overwrite_v1_template_map() -> None:
     assert "NL" not in v1_mapping["hourly_movement_table"]["columns"]
 
 
+@pytest.mark.filterwarnings("error:DrawingML support is incomplete:UserWarning")
 def test_v1_template_integrity_still_matches_v1_map() -> None:
     result = verify_template_integrity(V1_TEMPLATE_PATH, V1_MAP_PATH, MOVEMENT_SCHEME_V1)
 
     assert result.errors == ()
 
 
+def test_template_integrity_reports_invalid_cell_data(tmp_path: Path) -> None:
+    broken = tmp_path / "invalid-cell.xlsx"
+    with ZipFile(V1_TEMPLATE_PATH) as source, ZipFile(broken, "w") as output:
+        for name in source.namelist():
+            data = source.read(name)
+            if name == "xl/worksheets/sheet1.xml":
+                data = data.replace(b"<sheetData>", b'<sheetData><row r="1"><c r="A1" t="n"><v>bad</v></c></row>', 1)
+            output.writestr(name, data)
+
+    result = verify_template_integrity(broken, V1_MAP_PATH, MOVEMENT_SCHEME_V1)
+
+    assert any("Template workbook cannot be opened" in error for error in result.errors)
+
+
+@pytest.mark.filterwarnings("error:DrawingML support is incomplete:UserWarning")
 def test_v2_template_integrity_map_is_ready_but_workbook_finalization_is_deferred() -> None:
     mapping = load_template_map_for_integrity(V2_MAP_PATH)
     assert mapped_hourly_movement_order(mapping) == APPROACH_MOVEMENT_CODES
@@ -95,7 +114,7 @@ def test_v2_template_integrity_map_is_ready_but_workbook_finalization_is_deferre
     if V2_TEMPLATE_PATH.exists():
         result = verify_template_integrity(V2_TEMPLATE_PATH, V2_MAP_PATH, MOVEMENT_SCHEME_V2)
         assert result.errors == ()
-        workbook = load_workbook(V2_TEMPLATE_PATH, data_only=False)
+        workbook = load_workbook(V2_TEMPLATE_PATH, read_only=True, data_only=False)
         assert "Summary" in workbook.sheetnames
         worksheet = workbook["Summary"]
         columns = mapping["hourly_movement_table"]["columns"]
@@ -104,6 +123,7 @@ def test_v2_template_integrity_map_is_ready_but_workbook_finalization_is_deferre
         assert {"NS", "WE", "EN", "EW"}.isdisjoint(
             {worksheet[f"{columns[code]}{header_row}"].value for code in APPROACH_MOVEMENT_CODES}
         )
+        workbook.close()
     else:
         design_doc = DESIGN_DOC_PATH.read_text(encoding="utf-8")
         assert "v2 template XLSX finalization is deferred" in design_doc
@@ -137,7 +157,7 @@ def test_v2_template_workbook_declares_expected_marker_and_summary_headers() -> 
 
 def test_v2_template_map_structure_matches_manual_workbook() -> None:
     mapping = load_template_map_for_integrity(V2_MAP_PATH)
-    workbook = load_workbook(V2_TEMPLATE_PATH, data_only=False)
+    workbook = load_template_layout(V2_TEMPLATE_PATH)
     worksheet = workbook["Summary"]
 
     assert workbook.sheetnames == mapping["workbook_structure"]["sheets"]
@@ -145,6 +165,7 @@ def test_v2_template_map_structure_matches_manual_workbook() -> None:
     assert sorted(str(merged_range) for merged_range in worksheet.merged_cells.ranges) == sorted(
         mapping["workbook_structure"]["merged_ranges"]
     )
+    workbook.close()
 
 
 def test_v2_template_road_and_destination_label_cells_remain_metadata_mapped() -> None:

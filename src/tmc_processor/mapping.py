@@ -272,8 +272,10 @@ def clean_mapping(mapping: pd.DataFrame) -> pd.DataFrame:
     if "movement_code" not in cleaned.columns and "output_movement_code" in cleaned.columns:
         cleaned["movement_code"] = cleaned["output_movement_code"]
     elif "movement_code" in cleaned.columns and "output_movement_code" in cleaned.columns:
-        movement_code = cleaned["movement_code"].fillna("").astype(str).str.strip()
-        cleaned.loc[movement_code == "", "movement_code"] = cleaned.loc[movement_code == "", "output_movement_code"]
+        movement_code = cleaned["movement_code"].astype("string")
+        cleaned["movement_code"] = movement_code.mask(
+            movement_code.fillna("").str.strip() == "", cleaned["output_movement_code"].astype("string")
+        )
     for column in MAPPING_COLUMNS:
         if column not in cleaned.columns:
             if column in {"include_in_peak", "include_in_report"}:
@@ -287,7 +289,7 @@ def clean_mapping(mapping: pd.DataFrame) -> pd.DataFrame:
             else:
                 cleaned[column] = ""
     optional_values = {
-        column: cleaned[column].fillna("").astype(str).tolist()
+        column: cleaned[column].astype("string").fillna("").tolist()
         for column in OPTIONAL_MAPPING_METADATA_COLUMNS
         if column in cleaned.columns
     }
@@ -295,7 +297,8 @@ def clean_mapping(mapping: pd.DataFrame) -> pd.DataFrame:
     cleaned["include_in_peak"] = _bool_series(cleaned["include_in_peak"], default=True)
     cleaned["include_in_report"] = _bool_series(cleaned["include_in_report"], default=True)
     text_columns = [column for column in MAPPING_COLUMNS if not column.startswith("include_")]
-    cleaned[text_columns] = cleaned[text_columns].fillna("").astype(str)
+    # pandas can infer float64 for blank Excel columns. Preserve missing values until after conversion.
+    cleaned[text_columns] = cleaned[text_columns].astype("string").fillna("").astype(str)
     cleaned["movement_code"] = cleaned["movement_code"].map(_canonical_movement_code)
     cleaned["source_stream"] = cleaned["source_stream"].map(
         lambda value: _canonical_choice(value, _SOURCE_STREAM_ALIASES, SOURCE_STREAM_OPTIONS, _SOURCE_STREAM_DEFAULT)
@@ -563,10 +566,10 @@ def mapping_is_process_compatible(movement_code_scheme: str = MOVEMENT_SCHEME_V1
 
 
 def read_mapping_excel_with_metadata(excel_file: str | BinaryIO | BytesIO) -> MappingExcelLoadResult:
-    workbook = pd.ExcelFile(excel_file)
-    sheet_name = "Mapping" if "Mapping" in workbook.sheet_names else workbook.sheet_names[0]
-    metadata = _read_mapping_excel_metadata(workbook)
-    raw_mapping = pd.read_excel(workbook, sheet_name=sheet_name)
+    with pd.ExcelFile(excel_file) as workbook:
+        sheet_name = "Mapping" if "Mapping" in workbook.sheet_names else workbook.sheet_names[0]
+        metadata = _read_mapping_excel_metadata(workbook)
+        raw_mapping = pd.read_excel(workbook, sheet_name=sheet_name)
     mapping = (
         normalize_approach_movement_mapping(raw_mapping)
         if metadata["movement_code_scheme"] == MOVEMENT_SCHEME_V2

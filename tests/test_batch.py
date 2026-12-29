@@ -704,14 +704,15 @@ def test_v2_batch_template_zip_contains_authored_summary_without_raw_inputs() ->
     assert DAY2.name not in names
     assert "movement_code_scheme: approach_movement" in summary_text
     assert "NL,N,Northbound,L,Left turn" in diagram_csv
-    first_report = load_workbook(BytesIO(first_report_bytes), data_only=False)
+    first_report = load_workbook(BytesIO(first_report_bytes), read_only=True, data_only=False)
     fields = dict(first_report["Export_Metadata"].iter_rows(min_row=2, values_only=True))
     assert fields["diagram_png_package_path"] == "diagram/movement_diagram.png"
     assert first_report.sheetnames[0] == "Summary"
-    assert len(first_report["Summary"]._images) == 0
+    first_report.close()
     with ZipFile(BytesIO(first_report_bytes)) as report_package:
         with ZipFile(ROOT / "templates" / "four_leg_tmc_report_template_approach_v2.xlsx") as template:
             assert report_package.read("xl/drawings/drawing1.xml") == template.read("xl/drawings/drawing1.xml")
+        assert not any(name.startswith("xl/media/") for name in report_package.namelist())
         assert "xl/charts/chart1.xml" in report_package.namelist()
         assert "xl/charts/chart2.xml" in report_package.namelist()
         assert "xl/drawings/drawing1.xml" in report_package.namelist()
@@ -741,10 +742,11 @@ def test_v2_batch_confirmed_peak_override_is_used_in_export_summary() -> None:
         report_bytes = archive.read(f"{first_row.folder_name}/{first_row.output_stem}_report.xlsx")
         summary_bytes = archive.read("batch_summary.xlsx")
 
-    report_workbook = load_workbook(BytesIO(report_bytes), data_only=False)
+    report_workbook = load_workbook(BytesIO(report_bytes), read_only=True, data_only=False)
     assert report_workbook.sheetnames[0] == "Summary"
-    assert len(report_workbook["Summary"]._images) == 0
+    report_workbook.close()
     with ZipFile(BytesIO(report_bytes)) as report_package:
+        assert not any(name.startswith("xl/media/") for name in report_package.namelist())
         assert "xl/charts/chart1.xml" in report_package.namelist()
         assert "xl/charts/chart2.xml" in report_package.namelist()
 
@@ -771,8 +773,10 @@ def test_v2_batch_excel_template_mode_is_supported() -> None:
     with ZipFile(BytesIO(result.package_bytes)) as archive:
         first = result.summary_rows[0]
         report_bytes = archive.read(f"{first.folder_name}/{first.output_stem}_report.xlsx")
-    report = load_workbook(BytesIO(report_bytes), data_only=False)
+    report = load_workbook(BytesIO(report_bytes), read_only=True, data_only=False)
     assert report.sheetnames[0] == "Summary"
+    report.close()
     with ZipFile(BytesIO(report_bytes)) as report_package:
+        assert not any(name.startswith("xl/media/") for name in report_package.namelist())
         assert "xl/charts/chart1.xml" in report_package.namelist()
         assert "xl/charts/chart2.xml" in report_package.namelist()

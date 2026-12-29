@@ -54,8 +54,8 @@ def _run(source="DEMO_TMC1_FourLeg.xlsx", *, contributions=None, pce=1.0,
         pce_factors={"PC<7": pce}, use_template_report_layout=True,
         use_ooxml_native_template=True, generated_at="2026-10-01T00:00:00Z",
     )
-    formulas = load_workbook(BytesIO(result.workbook_bytes), data_only=False)
-    cached = load_workbook(BytesIO(result.workbook_bytes), data_only=True)
+    formulas = load_workbook(BytesIO(result.workbook_bytes), read_only=True, data_only=False)
+    cached = load_workbook(BytesIO(result.workbook_bytes), read_only=True, data_only=True)
     return result, formulas, cached
 
 

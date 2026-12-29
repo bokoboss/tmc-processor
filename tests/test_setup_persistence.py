@@ -10,6 +10,7 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 import app
+from template_workbooks import export_legacy_template
 from tmc_processor.excel_com_export import ExcelComStatus
 from tmc_processor.exporter import export_workbook
 from tmc_processor.pipeline import process_tmc
@@ -227,7 +228,7 @@ def test_excel_template_openpyxl_path_writes_custom_setup_metadata() -> None:
     setup = _custom_setup(show_u_turn=False)
     result = _processed_with_custom_setup(show_u_turn=False)
 
-    workbook_bytes = export_workbook(
+    workbook_bytes = export_legacy_template(
         setup,
         _mapping(),
         result.normalized,
@@ -482,9 +483,10 @@ def test_streamlit_apptest_setup_values_survive_processing_and_export(monkeypatc
     at.run(timeout=120)
 
     output = at.session_state["tmc_output"]
-    workbook = load_workbook(BytesIO(output["workbook_bytes"]), data_only=False)
+    workbook = load_workbook(BytesIO(output["workbook_bytes"]), data_only=False, read_only=True)
     metadata_rows = _sheet_records(workbook, "Export_Metadata")
     setup_rows = _sheet_records(workbook, "Setup")
+    workbook.close()
     assert metadata_rows["report_title"] == CUSTOM_SETUP_VALUES["tmc_title"]
     assert metadata_rows["survey_point"] == CUSTOM_SETUP_VALUES["survey_point"]
     assert metadata_rows["survey_date"] == CUSTOM_SETUP_VALUES["survey_date_text"]

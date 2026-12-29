@@ -10,6 +10,7 @@ import pytest
 from tmc_processor.mapping import (
     APPROACH_MOVEMENT_PROCESSING_BLOCK_REASON,
     apply_saved_mapping_to_sheets,
+    clean_mapping,
     mapping_is_process_compatible,
     mapping_processing_block_reason,
     mapping_to_excel_bytes,
@@ -217,6 +218,33 @@ def test_mapping_excel_workflow_still_round_trips() -> None:
     assert not bool(applied.loc[applied["raw_sheet"] == "East", "include_in_peak"].iloc[0])
 
 
+@pytest.mark.filterwarnings("error")
+def test_excel_blank_numeric_columns_accept_text_and_legacy_movement_codes() -> None:
+    # pandas infers float64 for an entirely blank Excel column, including optional V2 fields.
+    blank = float("nan")
+    frame = pd.DataFrame({
+        "raw_sheet": ["A", "B", "C"],
+        "movement_code": [blank] * 3,
+        "output_movement_code": ["NE", "NL", None],
+        "raw_direction": [1.0, blank, 3.0],
+        "turn_type": [blank] * 3,
+        "movement_type": [blank] * 3,
+        "include_in_peak": [True, False, True],
+    }, index=[3, 7, 9])
+    original = frame.copy()
+
+    cleaned = clean_mapping(frame)
+
+    pd.testing.assert_frame_equal(frame, original)
+    assert cleaned.index.tolist() == [3, 7, 9]
+    assert cleaned["movement_code"].tolist() == ["NE", "NL", ""]
+    assert cleaned["raw_direction"].tolist() == ["1.0", "", "3.0"]
+    assert cleaned["raw_movement_label"].tolist() == ["1.0", "", "3.0"]
+    assert cleaned["turn_type"].tolist() == cleaned["movement_type"].tolist() == [""] * 3
+    assert cleaned["include_in_peak"].tolist() == [True, False, True]
+
+
+@pytest.mark.filterwarnings("error")
 def test_v2_mapping_excel_metadata_detects_approach_movement_and_validates_codes() -> None:
     loaded = read_mapping_excel_with_metadata(V2_MAPPING_XLSX)
 
@@ -224,6 +252,32 @@ def test_v2_mapping_excel_metadata_detects_approach_movement_and_validates_codes
     assert loaded.mapping["movement_code"].tolist() == ["NT", "NT", "WT", "ET"]
     assert loaded.mapping["approach_direction"].tolist() == ["N", "N", "W", "E"]
     assert loaded.mapping["movement_type"].tolist() == ["T", "T", "T", "T"]
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_mapping_reader_closes_workbook_and_leaves_upload_open(monkeypatch, fail) -> None:
+    upload = BytesIO(V2_MAPPING_XLSX.read_bytes())
+    original_close = pd.ExcelFile.close
+    closed = []
+
+    def record_close(workbook):
+        closed.append(workbook)
+        original_close(workbook)
+
+    monkeypatch.setattr(pd.ExcelFile, "close", record_close)
+    if fail:
+        def broken_sheet(*args, **kwargs):
+            raise ValueError("broken sheet")
+
+        monkeypatch.setattr(pd, "read_excel", broken_sheet)
+        with pytest.raises(ValueError, match="broken sheet"):
+            read_mapping_excel_with_metadata(upload)
+    else:
+        read_mapping_excel_with_metadata(upload)
+
+    assert closed
+    upload.seek(0)
+    assert upload.read(2) == b"PK"
 
 
 def test_v1_mapping_excel_without_metadata_defaults_to_from_to() -> None:

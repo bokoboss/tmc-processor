@@ -243,7 +243,7 @@ def test_v2_dry_run_result_exports_generated_workbook_bytes() -> None:
     )
 
     assert workbook_bytes.startswith(b"PK")
-    workbook = load_workbook(BytesIO(workbook_bytes), data_only=False)
+    workbook = load_workbook(BytesIO(workbook_bytes), read_only=True, data_only=False)
     assert "Export_Metadata" in workbook.sheetnames
     assert "Normalized_Data" in workbook.sheetnames
     assert "Hourly_Movement_PCU" in workbook.sheetnames
@@ -253,7 +253,7 @@ def test_v2_dry_run_result_exports_generated_workbook_bytes() -> None:
     assert "Movement_Source_Stream_Audit" in workbook.sheetnames
     assert "QC_Check" in workbook.sheetnames
     assert workbook.sheetnames[0] == "Summary"
-    assert len(workbook["Summary"]._images) == 0
+    workbook.close()  # The package assertions below check drawings and absence of raster media.
     with ZipFile(BytesIO(workbook_bytes)) as package:
         assert package.testzip() is None
         assert "xl/drawings/drawing1.xml" in package.namelist()
@@ -337,8 +337,8 @@ def test_v2_authored_summary_and_source_stream_audit_reconcile_movement_and_conf
         "peak_selection_source": "user_confirmed",
     }
     workbook_bytes = export_v2_generated_workbook(result, setup=setup)
-    workbook = load_workbook(BytesIO(workbook_bytes), data_only=False)
-    cached_workbook = load_workbook(BytesIO(workbook_bytes), data_only=True)
+    workbook = load_workbook(BytesIO(workbook_bytes), read_only=True, data_only=False)
+    cached_workbook = load_workbook(BytesIO(workbook_bytes), read_only=True, data_only=True)
     audit_rows = list(workbook["Movement_Source_Stream_Audit"].iter_rows(values_only=True))
     records = [dict(zip(audit_rows[0], row)) for row in audit_rows[1:] if row[0]]
     nt_rows = [row for row in records if row["movement_code"] == "NT"]
@@ -381,24 +381,28 @@ def test_v2_authored_summary_and_source_stream_audit_reconcile_movement_and_conf
     assert metadata["export_mode_used"] == "Excel Template Mode"
     assert metadata["summary_diagram"] == "authored_v2_template_shapes_arrows_and_charts"
     assert metadata["summary_source_stream_detail"] == "Movement_Source_Stream_Audit"
+    workbook.close()
+    cached_workbook.close()
 
 
 def test_v2_generated_hourly_movement_columns_follow_approach_order() -> None:
     result = _dry_run_with_preset()
-    workbook = load_workbook(BytesIO(export_v2_generated_workbook(result, setup=_setup())), data_only=False)
+    workbook = load_workbook(BytesIO(export_v2_generated_workbook(result, setup=_setup())), read_only=True, data_only=False)
     headers = [cell.value for cell in workbook["Hourly_Movement_PCU"][1]]
 
     assert headers[1:17] == APPROACH_MOVEMENT_CODES
     assert headers[-1] == "Total"
+    workbook.close()
 
 
 def test_v2_generated_workbook_contains_all_movement_code_references() -> None:
     result = _dry_run_with_preset()
-    workbook = load_workbook(BytesIO(export_v2_generated_workbook(result, setup=_setup())), data_only=False)
+    workbook = load_workbook(BytesIO(export_v2_generated_workbook(result, setup=_setup())), read_only=True, data_only=False)
     rows = list(workbook["Movement_Diagram_Data"].iter_rows(min_row=2, values_only=True))
 
     assert [row[0] for row in rows] == APPROACH_MOVEMENT_CODES
     assert len(rows) == 16
+    workbook.close()
 
 
 def test_v2_diagram_data_helper_returns_ordered_approach_movements() -> None:
@@ -461,7 +465,7 @@ def test_v2_visual_diagram_png_renders_headlessly() -> None:
 
 def test_v2_generated_workbook_includes_movement_diagram_data_sheet() -> None:
     result = _dry_run_with_preset()
-    workbook = load_workbook(BytesIO(export_v2_generated_workbook(result, setup=_setup())), data_only=False)
+    workbook = load_workbook(BytesIO(export_v2_generated_workbook(result, setup=_setup())), read_only=True, data_only=False)
 
     assert "Movement_Diagram_Data" in workbook.sheetnames
     rows = list(workbook["Movement_Diagram_Data"].iter_rows(min_row=2, values_only=True))
@@ -469,11 +473,12 @@ def test_v2_generated_workbook_includes_movement_diagram_data_sheet() -> None:
     headers = [cell.value for cell in workbook["Movement_Diagram_Data"][1]]
     assert headers == ["movement_code", "total_pcu", "pm_peak_pcu", "am_peak_pcu"]
     assert {row[0] for row in rows}.isdisjoint({"NS", "WE", "EN"})
+    workbook.close()
 
 
 def test_v2_generated_workbook_keeps_v2_normalized_and_movement_labels() -> None:
     result = _dry_run_with_preset()
-    workbook = load_workbook(BytesIO(export_v2_generated_workbook(result, setup=_setup())), data_only=False)
+    workbook = load_workbook(BytesIO(export_v2_generated_workbook(result, setup=_setup())), read_only=True, data_only=False)
 
     normalized_headers = [cell.value for cell in workbook["Normalized_Data"][1]]
     movement_rows = list(workbook["Movement_Summary"].iter_rows(min_row=2, values_only=True))
@@ -488,6 +493,7 @@ def test_v2_generated_workbook_keeps_v2_normalized_and_movement_labels() -> None
         assert column in normalized_headers
     assert [row[1] for row in movement_rows] == APPROACH_MOVEMENT_CODES
     assert all(row[0] == MOVEMENT_SCHEME_V2 for row in movement_rows)
+    workbook.close()
 
 
 def test_v2_export_routes_through_approved_v2_template_only() -> None:
@@ -518,7 +524,7 @@ def test_v2_dry_run_result_exports_template_workbook_bytes() -> None:
     )
 
     assert workbook_bytes.startswith(b"PK")
-    workbook = load_workbook(BytesIO(workbook_bytes), data_only=False)
+    workbook = load_workbook(BytesIO(workbook_bytes), read_only=True, data_only=False)
     assert "Summary" in workbook.sheetnames
     assert "Movement_Diagram_Data" in workbook.sheetnames
 
@@ -552,6 +558,7 @@ def test_v2_dry_run_result_exports_template_workbook_bytes() -> None:
     movement_rows = list(workbook["Movement_Summary"].iter_rows(min_row=2, values_only=True))
     assert [row[1] for row in movement_rows] == APPROACH_MOVEMENT_CODES
     assert workbook["Movement_Diagram_Data"]["A2"].value == "NL"
+    workbook.close()
 
 
 def test_v2_template_export_uses_v2_template_map_only() -> None:
@@ -652,6 +659,7 @@ def test_v2_template_export_preserves_hlookup_formula_structure() -> None:
     result = _dry_run_with_preset()
     workbook = load_workbook(
         BytesIO(export_v2_template_workbook(result, setup=_setup(), mapping=_v2_preset_mapping(_raw_sheets()))),
+        read_only=True,
         data_only=False,
     )
     summary = workbook["Summary"]
@@ -661,6 +669,7 @@ def test_v2_template_export_preserves_hlookup_formula_structure() -> None:
     assert all(formula.startswith("=") for formula in formulas)
     assert all("$W$9:$AM$22" in formula or "$W$9:$AL$22" in formula for formula in formulas)
     assert not any(code in formula for formula in formulas for code in ["NS", "WE", "EN", "EW"])
+    workbook.close()
 
 
 def test_v2_generated_package_excludes_raw_inputs_and_includes_summary() -> None:

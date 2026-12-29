@@ -12,6 +12,7 @@ from zipfile import ZipFile
 from openpyxl import load_workbook
 import pandas as pd
 
+from template_workbooks import export_legacy_template
 from tmc_processor.batch import BatchItem, process_batch_files
 from tmc_processor.exporter import export_workbook
 from tmc_processor.mapping_preset import load_mapping_preset
@@ -143,7 +144,7 @@ def test_safe_png_workbook_exports_setup_metadata_to_metadata_and_setup_sheets()
 
 def test_template_layout_writes_mapped_metadata_and_direction_cells() -> None:
     result = _processed()
-    workbook_bytes = export_workbook(
+    workbook_bytes = export_legacy_template(
         _setup(),
         _mapping(),
         result.normalized,
