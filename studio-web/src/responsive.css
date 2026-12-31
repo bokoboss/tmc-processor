@@ -1,0 +1,186 @@
+@media(min-width:1500px){
+  body{font-size:16px}
+  .direction-grid{gap:8px}
+  button.matrix,.sheet-head,.direction-grid .origin{font-size:15px}
+}
+@media(max-width:1190px){
+  :root{--pad:15px;--gutter:18px;--gap:13px}
+  .top .bar{gap:10px}
+  .top nav{gap:5px}
+  .quick{padding-left:10px;gap:6px}
+  .byline{font-size:13px}.byline strong{font-size:11.5px;letter-spacing:.04em}
+  .tools{gap:6px}.tools button{font-size:14px}
+  .location{display:none}
+  .file-jump{max-width:165px}
+  .key strong{font-size:12px}
+  .key .turn{width:15px;height:15px}
+  .pad-title{gap:5px}
+  .matrix{grid-template-columns:minmax(0,1fr) 47px 62px minmax(0,1.17fr) 27px minmax(0,1.17fr);padding-inline:9px}
+  button.matrix,.matrix .code{font-size:13px}
+  .paper-tools .meta{display:none}
+}
+@media(max-width:1060px){
+  .top button{padding-inline:5px}
+  .quick .tea span{display:none}
+  .direction-grid{column-gap:4px}
+  button.key{gap:3px;padding:0 3px}
+  .key .lucide{width:9px;height:9px;right:1px;top:2px}
+  .direction-grid .origin{gap:5px;font-size:13px}
+  .active-sheet{gap:9px}
+  .active-sheet p,.switch,.streams{font-size:13px}
+  .bar{gap:12px}.tools{gap:4px}
+  .file-jump{max-width:100px}
+  .tools button,.tools button.outline,.tools button.solid{padding-inline:7px}
+  .identity{padding-right:11px;gap:4px}.identity strong{font-size:21px}
+  .pad-title .truncate{visibility:hidden}
+  .stage.mapping{grid-template-columns:minmax(365px,.78fr) minmax(0,1fr)}
+  .sheet-list footer button{font-size:13px}
+  .stats>div{font-size:13px}
+  .stats b{font-size:19px}
+  .panel footer{gap:6px}
+  .panel footer .meta,.panel footer button{font-size:13px}
+}
+@media(max-width:940px){
+  :root{--top:68px;--mast:58px;--gutter:12px;--gap:12px;--head:50px;--foot:50px}
+  .top .bar{display:grid;grid-template-columns:1fr auto;grid-template-rows:32px 36px;gap:0}
+  .top nav{grid-area:2 / 1 / 3 / 3;justify-content:space-between}
+  .top nav button{flex:1}
+  .top .byline{grid-area:1 / 1;margin-left:0}
+  .quick{grid-area:1 / 2;border:0;justify-self:end}
+  .quick .tea span{display:inline}
+  .identity{display:none}
+  .stage.data,.stage.analysis,.stage.batch,.stage.export,.stage.mapping{grid-template-columns:minmax(0,1fr);height:auto;grid-template-rows:auto auto}
+  .stage.data .panel{min-height:490px}
+  .stage.data .has-data{min-height:570px}
+  .stage.mapping .sheet-list{height:clamp(200px,32dvh,310px)}
+  .stage.mapping .sheet-list footer{min-height:36px}
+  .stage.mapping .palette{min-height:520px}
+  .stage.mapping .road-area{height:clamp(138px,29dvh,280px);flex:auto}
+  .stage.analysis .panel{min-height:460px}
+  .stage.analysis .chart{max-height:340px}
+  .stage.export .paper-area img{width:100%}
+  .stage.batch .queue{max-height:300px}
+  .stage.batch .queue-detail{min-height:230px}
+  .stage.batch footer{flex-wrap:wrap}
+  .stage.export .report-settings,.periods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  .stage.export .confirmed,.periods .period+.period{padding:0;border:none}
+  .copy-group{grid-column:1/-1}
+  .pad-title .truncate{visibility:visible}
+  .period select{font-size:14px;padding-inline:7px}
+  .file-jump{display:none}
+  .pieces{display:flex;flex-direction:column}
+  .pieces>div:first-child{height:39dvh}
+  .pieces img{max-height:36vh}
+}
+@media(max-width:700px){
+  :root{--gutter:9px;--pad:12px;--inset:9px}
+  body{font-size:14px}
+  .quick{gap:0;padding:0}
+  .quick .tea span,.mode{display:none}
+  .byline{font-size:12px}.byline strong{font-size:11px;letter-spacing:.025em}
+  .top nav{gap:2px;overflow-x:auto;scrollbar-width:none}
+  .top nav button{gap:3px;padding-inline:4px;font-size:13px}
+  .top nav button:last-child::before{display:none}
+  .top nav button b,.top nav svg.lucide{display:none}
+  header{height:auto}
+  header .bar{min-height:53px;gap:6px;justify-content:space-between;flex-wrap:wrap;padding-block:5px}
+  h1{font-size:19px}h2{font-size:16px}
+  .tools{flex-wrap:wrap;max-width:100%;margin-left:0}
+  .tools button{gap:4px;font-size:13px}
+  .tools button.outline,.tools button.solid{min-height:31px}
+  .intro{min-height:123px}
+  .field input,.field textarea,.field select{font-size:16px}
+  .basics{gap:8px}
+  .basics>label{grid-column:span 6}
+  .basics .tmc_id,.basics .survey_date,.basics .survey_period{grid-column:span 3}
+  .basics .project_name{grid-column:span 3}
+  .stage.data .panel{min-height:430px}
+  .section-head button.plain{font-size:13px}
+  .choice button{font-size:13px;padding:3px 8px}
+  .file-info{gap:8px}.file-info .meta{font-size:13px}.file-info .badge{display:none}
+  .stats>div{font-size:12px}.stats b{font-size:16px}.stats small{font-size:12px}
+  .drop{margin:10px}
+  .stage.mapping .palette{min-height:auto}
+  .active-sheet{gap:6px;min-height:58px;padding:7px 11px}
+  .active-sheet h2{font-size:16px}
+  .active-sheet h2 small{font-size:12px}
+  .active-sheet p,.road-area .streams,.shortcut,.pad-title .truncate{display:none}
+  .switch{font-size:12px;gap:5px}
+  .switch i{width:32px}
+  .switch input:checked+i:before{transform:translateX(12px)}
+  .stage.mapping .road-area{height:clamp(134px,24dvh,208px)}
+  .direction-grid .origin span{display:none}
+  .direction-grid{display:grid;grid-template-columns:32px repeat(var(--columns),minmax(0,1fr))!important;gap:4px}
+  .direction-grid .origin{font-size:10px;justify-content:center}
+  .direction-grid>span.origin{font-size:0}
+  .direction-grid>span.origin::after{content:'จาก';font-size:12px}
+  .direction-grid>span{font-size:12px;gap:1px}
+  button.key{flex-direction:column;gap:1px;height:43px}
+  .key strong{font-size:11px}
+  .key .turn{height:14px}
+  .pad-title{justify-content:space-between}
+  .pad-title b{font-size:13px}
+  .pad-title>span:last-child{display:none}
+  .mapping footer .meta{display:none}
+  .mapping footer .solid{margin-left:auto}
+  .mapping footer{min-height:42px}
+  .matrix{grid-template-columns:minmax(0,1fr) 39px 57px minmax(0,1fr) 22px minmax(0,1fr);padding-inline:6px}
+  .matrix>:first-child{gap:3px}
+  .matrix .code{font-size:11px}
+  .matrix .turn{width:15px;height:15px}
+  button.matrix{min-height:28px}
+  .matrix>span:nth-child(2){padding-right:0}
+  .u-pairs button{padding:1px 3px;font-size:12px}
+  .legend{gap:6px}.legend span,.legend small{font-size:12px}
+  .stage.export .report-settings,.periods{display:flex}
+  .stage.analysis .panel{min-height:360px}
+  .paper{padding:5px}
+  .paper-tools{gap:5px;flex-wrap:wrap}
+  .paper-tools h2,.paper-tools .plain,.paper-tools .outline{font-size:13px;gap:4px}
+  .paper-tools h2 svg{display:none}
+  .queue button.queue-row{gap:7px;padding-inline:10px;font-size:14px}
+  .queue-row .badge{display:none}
+  .queue-row>svg{display:none}
+  .grid2,.pce-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dialog-body{padding:12px}
+  .dialog .section-head{min-height:46px}
+  .dialog footer{flex-wrap:wrap}
+  .dialog .grid2 .link-row{flex-direction:column;align-items:flex-start}
+  .dialog table{font-size:13px}
+  .dialog td,.dialog th{padding:5px 7px}
+  .dialog .arms{grid-template-columns:minmax(60px,.65fr) repeat(2,minmax(0,1fr));gap:5px;font-size:12px}
+  .arm-line input{padding-inline:4px}
+  .arm-line strong{margin-right:2px}
+  .toast{font-size:14px}
+}
+@media(max-width:520px){
+  .stage.mapping{gap:8px;padding-block:6px}
+  .stage.mapping .sheet-list{height:clamp(152px,22dvh,226px)}
+  .sheet-list .section-head{min-height:35px}
+  .stage.mapping .road-area{height:clamp(110px,16dvh,186px)}
+  .road text[font-size="25"]{font-size:31px}
+  .stage.mapping .active-sheet{min-height:47px;padding-block:4px}
+  .stage.mapping button.badge{width:35px;height:35px}
+  .stage.mapping .pad{padding-block:4px 6px}
+  button.key{height:38px}
+  .key .lucide{height:8px;width:8px}
+  .mapping .u-pairs{gap:2px}
+  .mapping .u-pairs button{min-height:23px}
+  .mapping .matrix{font-size:12px}
+  .mapping .sheet-head{height:25px}
+  .mapping .sheet-list footer .plain{min-height:28px}
+  .mapping .sheet-list footer{min-height:31px}
+}
+@media(max-width:370px){
+  .byline{font-size:11px}
+  .byline strong{font-size:10px}
+  .top .icon,.top button.tea{min-width:21px;padding:1px 2px}
+  .pad{padding-inline:6px}
+  .key strong{font-size:10px}
+  .active-sheet .badge{display:none}
+  .top nav button{font-size:12px}
+  .options .choice button{min-width:42px}
+}
+@media(prefers-reduced-motion:reduce){
+ *{transition:none!important;animation-duration:0s!important}
+}
