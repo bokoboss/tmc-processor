@@ -22,6 +22,7 @@ node browser/serve.mjs
 
 ```powershell
 npm ci --prefix studio-web
+.venv/Scripts/python -m pip install pandas==3.0.6 numpy==2.5.3 openpyxl==3.1.5
 New-Item -ItemType Directory -Force outputs/browser-deps
 Copy-Item browser/package*.json outputs/browser-deps/
 npm ci --prefix outputs/browser-deps --ignore-scripts --no-audit --no-fund

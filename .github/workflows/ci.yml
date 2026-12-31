@@ -22,7 +22,8 @@ jobs:
           python-version: "3.12"
       - name: Prepare browser dependencies
         run: |
-          python -m pip install -e ".[studio,studio-test]"
+          # Compare cells exactly against the RC4 reference environment.
+          python -m pip install -e ".[studio,studio-test]" pandas==3.0.6 numpy==2.5.3 openpyxl==3.1.5
           npm ci --prefix studio-web
           mkdir -p outputs/browser-deps
           cp browser/package*.json outputs/browser-deps/

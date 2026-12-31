@@ -48,6 +48,8 @@ Local `dist/tmc-browser-pages.zip` SHA-256 was `cba0f7678d6e0aebf60527953628584e
 
 ## Regression and packaging
 
+- Public beta PR #54 first ran the browser comparator against a newer host stack. All five Chromium workflows passed but the native reference differed in Directions. Reproducing with isolated pandas 3.1.2 and NumPy 2.6.0 on the V1 demo found nine differing floating-point cells across seven rows, maximum absolute delta 1.137 × 10⁻¹³. Only the browser comparison job pins the RC4 host versions (pandas 3.0.6, NumPy 2.5.3 and openpyxl 3.1.5). Exact comparisons, shipped wheels, calculations and the three general CI jobs remain unchanged.
+
 - `git archive HEAD` extracted to `outputs/browser-check/clean` and `python -m pytest -q` with the archive's src directory on PYTHONPATH passed 747 tests in 901.59 s with two test-client deprecation warnings. This measures the unchanged RC4 Python baseline without protected workbooks. The separate Chromium and download checks above exercise the new browser build.
 - `npm --prefix studio-web test` passed 19 tests. `npm --prefix studio-web run build -- --outDir ../outputs/browser-check/rc4-ui` passed. All ten generated files matched the existing RC4 production build by SHA-256. The regular bundle retained API transport. The static bundle referenced the worker and contained no API path.
 - `node studio-web/node_modules/typescript/bin/tsc --noEmit --strict --target esnext --moduleResolution bundler --skipLibCheck --allowImportingTsExtensions browser/client.ts`, `node --check browser/worker.js`, `node --check browser/check.mjs`, `python -m compileall -q app.py src browser`, `git diff --check` and the new-file whitespace scan passed.
