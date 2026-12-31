@@ -78,7 +78,7 @@ function useWorkspace() {
   async function sync() {
     if (locked.current) return
     locked.current = true
-    setPending('กำลังตรวจสถานะงาน')
+    setPending(import.meta.env.MODE==='browser'?'กำลังโหลดเครื่องมือวิเคราะห์ในเบราว์เซอร์…':'กำลังตรวจสถานะงาน')
     try {
       const before = latest.current
       const next = await settle(await readState())

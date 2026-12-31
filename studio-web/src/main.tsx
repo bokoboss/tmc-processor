@@ -43,7 +43,7 @@ function Support() {
       <Coffee/><h2>ขอบคุณที่สนับสนุน TMC Processor</h2>
       <p>ใช้งานได้ฟรีทุกฟังก์ชัน หากอยากเลี้ยงชาเย็นทีมพัฒนา สแกน QR ที่นี่ได้เลยค่ะ</p>
       {missing ? <Alert>ไม่พบรูป QR ขณะนี้ ใช้งานต่อได้ตามปกติ</Alert>:
-        <img src="/api/qr" alt="QR สนับสนุน เลี้ยงชาเย็น" onError={()=>setMissing(true)}/>}
+        <img src={import.meta.env.MODE==='browser'?'/support_qr.png':'/api/qr'} alt="QR สนับสนุน เลี้ยงชาเย็น" onError={()=>setMissing(true)}/>}
       <small lang="en">Orchestrated by KITTIPAT TANGITTINUNT</small>
     </div>
   </Dialog>

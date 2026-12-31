@@ -184,7 +184,7 @@ function DropArea() {
     </div>
     <h2>{project?'เลือก Excel ต้นฉบับ':'เลือกไฟล์สำรวจ Excel'}</h2>
     {project ? <button className="plain" onClick={()=>setProject(null)}>{project.name}<X/></button> :
-      <p>ลากไฟล์มาวางที่นี่ หรือเลือกจากเครื่อง</p>}
+      <p>{import.meta.env.MODE==='browser'?'รุ่นทดลอง · ประมวลผลในแท็บนี้ ปิดหรือรีโหลดแล้วงานจะหาย':'ลากไฟล์มาวางที่นี่ หรือเลือกจากเครื่อง'}</p>}
     <button className="solid large-btn" onClick={()=>files.current?.click()}><FolderOpen/>{batch?'เลือกหลายไฟล์':'เลือกไฟล์สำรวจ'}</button>
     <small>{batch?'สูงสุด 24 ไฟล์ · ไฟล์ละไม่เกิน 24 MB · รวม 96 MB':project?'ระบบจะตรวจชื่อชีตก่อนเปิดงาน':'หรือเลือก “หลายไฟล์” สำหรับการสำรวจหลายวัน'}</small>
   </div>

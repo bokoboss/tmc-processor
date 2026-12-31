@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "name": "browser-deps",
+  "dependencies": {
+    "@resvg/resvg-wasm": "^2.6.2",
+    "pyodide": "^0.29.3"
+  }
+}

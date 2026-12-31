@@ -7,6 +7,40 @@ on:
     branches: [main]
 
 jobs:
+  browser:
+    name: Static Studio (Chromium, synthetic data)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Prepare browser dependencies
+        run: |
+          python -m pip install -e ".[studio,studio-test]"
+          npm ci --prefix studio-web
+          mkdir -p outputs/browser-deps
+          cp browser/package*.json outputs/browser-deps/
+          npm ci --prefix outputs/browser-deps --ignore-scripts
+          python browser/fetch.py
+          studio-web/node_modules/.bin/playwright install --with-deps chromium --only-shell
+      - name: Build both transports and test offline
+        run: |
+          npm --prefix studio-web test
+          npm --prefix studio-web run build
+          python browser/build.py
+          node browser/serve.mjs &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8795/ >/dev/null
+          for mode in demo v2 batch mixed isolation; do node browser/check.mjs "$mode"; done
+          python browser/verify.py demo v2 batch mixed
+
   pytest:
     name: pytest (Python ${{ matrix.python-version }})
     runs-on: windows-latest
