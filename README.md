@@ -18,6 +18,8 @@ v1.1.0 เพิ่ม Native V2 Summary, Support QR และการรวม
 
 โค้ดรุ่นปัจจุบันอยู่บน branch `main`
 
+**TMC Studio** มี [คู่มือสำหรับ Windows และ HTTPS](docs/STUDIO.md) และ [Roadmap การตรวจรับ](docs/ROADMAP.md) รุ่นทดสอบรองรับงานเดี่ยวและ Batch มี[รายงาน A4 แนวนอน](docs/figures/tmc-studio-a4.png)พร้อมตารางข้อมูลราย 15 นาที และเลือกส่งออก Excel แบบเดิมได้ โปรแกรม Streamlit ยังใช้ตัวเปิดเดิม
+
 ## Streamlit Community Cloud deployment
 
 Production hosting uses **Streamlit Community Cloud** at

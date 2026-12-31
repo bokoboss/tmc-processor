@@ -1,0 +1,6 @@
+@import './base.css';
+@import './pages.css';
+@import './palette.css';
+@import './responsive.css';
+@font-face{font-family:Sarabun;font-weight:400;font-display:swap;src:url('../../src/tmc_processor/fonts/Sarabun-Regular.ttf') format('truetype')}
+@font-face{font-family:Sarabun;font-weight:700;font-display:swap;src:url('../../src/tmc_processor/fonts/Sarabun-Bold.ttf') format('truetype')}

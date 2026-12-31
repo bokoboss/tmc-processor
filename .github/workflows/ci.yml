@@ -29,7 +29,7 @@ jobs:
       - name: Install package
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e ".[dev]"
+          python -m pip install -e ".[dev,studio,studio-test]"
 
       - name: Run tests
         run: python -m pytest
@@ -68,7 +68,7 @@ jobs:
           python -c "import tmc_processor; import importlib.util; assert importlib.util.find_spec('win32com') is None"
 
       - name: Install test dependencies
-        run: python -m pip install pytest
+        run: python -m pip install -e ".[dev,studio,studio-test]"
 
       # Run in a fresh process. pytest shows Streamlit's captured diagnostics on failure.
       - name: Check Cloud dependencies and app.py reruns without Excel COM
