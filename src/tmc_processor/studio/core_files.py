@@ -12,7 +12,7 @@ import pandas as pd
 
 from .. import exporter, mapping, mapping_preset, session
 from ..application import services
-from ..constants import AM_WINDOW, PM_WINDOW
+from ..constants import VEHICLE_CLASSES, AM_WINDOW, PM_WINDOW
 from ..movement_scheme import MOVEMENT_SCHEME_V2
 from .core_mapping import initial_rows, processor_frame, site_settings
 from .uploads import read_json
@@ -23,6 +23,7 @@ if TYPE_CHECKING:
 STUDIO = "TMC Studio"
 VERSION = 2
 PER_LEG_VERSION = 3
+VEHICLE_VERSION = 4
 SHEET = "Studio Mapping v2"
 PER_LEG_SHEET = "Studio Mapping v3"
 
@@ -94,13 +95,15 @@ def save_config(survey: Survey, kind: str) -> tuple[str, bytes]:
         raise ValueError("ไม่รู้จักชนิดการบันทึก")
     if kind == "project" and survey.batch:
         raise ValueError("บันทึกโครงการได้เฉพาะงานไฟล์เดียว")
-    if _studio_needed(survey, kind):
+    if _studio_needed(survey, kind) or (kind != "mapping" and survey.classes != VEHICLE_CLASSES):
         if kind == "mapping":
             return "studio_mapping.xlsx", _studio_excel(survey)
         obj = {
             "application": STUDIO, "schema_version": _site_version(survey.site), "kind": kind,
             "scheme": survey.scheme, "site": survey.site, "mapping": survey.mapping,
         }
+        if survey.classes != VEHICLE_CLASSES:
+            obj.update(schema_version=VEHICLE_VERSION, vehicleClasses=survey.classes)
         if kind == "project":
             obj.update(setup=survey.setup, pce=survey.pce, windows=survey.windows,
                        source_file_name=survey.filename, source_sha256=survey.source_revision)
@@ -225,11 +228,13 @@ def _read_json(survey: Survey, data: bytes, filename: str) -> tuple[dict, list, 
     obj = read_json(data)
     project = filename.lower().endswith(".tmcproj.json")
     if obj.get("application") == STUDIO:
-        if obj.get("schema_version") not in (VERSION, PER_LEG_VERSION) or obj.get("kind") not in ("project", "preset"):
+        if obj.get("schema_version") not in (VERSION, PER_LEG_VERSION, VEHICLE_VERSION) or obj.get("kind") not in ("project", "preset"):
             raise ValueError("ไม่รองรับรุ่นไฟล์ Studio นี้")
-        _check_site_version(obj.get("site"), obj["schema_version"])
+        scoped = obj["schema_version"] == VEHICLE_VERSION
+        if not scoped:
+            _check_site_version(obj.get("site"), obj["schema_version"])
         project = obj["kind"] == "project"
-        keys = ("site", "mapping", "scheme")
+        keys = ("site", "mapping", "scheme") + (("vehicleClasses",) if scoped else ())
         if project:
             _check_source(survey, obj)
             if not obj.get("source_sha256"):
@@ -250,6 +255,8 @@ def restore_config(survey: Survey, filename: str, data: bytes) -> tuple[dict, li
             config, notices, project = _read_json(survey, data, filename)
         else:
             raise ValueError("เลือกไฟล์ Mapping Excel, Preset หรือโครงการ")
+        if project:
+            config.setdefault("vehicleClasses", list(VEHICLE_CLASSES))
         rows = config["mapping"]
         if not isinstance(rows, list) or len(rows) > 1000:
             raise ValueError("จำนวนแถวในตารางจับคู่ไม่ถูกต้อง")

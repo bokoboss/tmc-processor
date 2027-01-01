@@ -6,6 +6,14 @@
 
 ไฟล์สำรวจอยู่ในหน่วยความจำของแท็บเท่านั้น **บันทึกงานและดาวน์โหลดผลก่อนรีโหลดหรือปิดแท็บ** เปิดแท็บใหม่จะได้งานว่าง การโหลดเว็บครั้งแรกต้องเข้าถึงโฮสต์ เมื่อโหลดเสร็จแล้วการคำนวณและการส่งออกทำได้โดยไม่มีเครือข่าย ไม่ได้ติดตั้งแคชสำหรับเปิดเว็บใหม่ขณะออฟไลน์
 
+## เลือกประเภทรถใน Beta 2
+
+กด **ประเภทรถที่สำรวจ** ก่อนเปิดไฟล์หรือหลังนำเข้า ค่าเริ่มต้นคือ 12 ประเภท ถ้าสำรวจ 5 ประเภทให้กด **ล้างทั้งหมด** แล้วเลือก 5 รายการตามหัวคอลัมน์จริง กด **ใช้การเลือก** หรือ **ใช้ทั้งชุด** ในคิวหลายไฟล์ ตรวจคำเตือนหากชีตขาดคอลัมน์หรือมียอดของรถที่ไม่ได้เลือก ทุกครั้งที่เปลี่ยนชุดรถต้องวิเคราะห์และยืนยัน Peak ใหม่
+
+เก็บชุดที่เลือกไว้ใน Preset หรือไฟล์โครงการ Studio ส่วน Mapping Excel เก็บเฉพาะการจับคู่ เมื่อเปิด Preset เก่าที่ไม่มีรายการรถ ระบบจะคงชุดรถที่เลือกไว้ ให้ตรวจจำนวนประเภทก่อนวิเคราะห์
+
+ตัวเลือก **ซ่อนประเภทรถยอดศูนย์ทั้งวัน** ตอนส่งออกใช้กับตารางสรุปและกราฟ Studio เฉพาะประเภทที่มีข้อมูลครบและเป็นศูนย์ทุกช่วง ช่องว่างยังคงแสดงเป็นข้อมูลขาด หากทุกประเภทเป็นศูนย์จะยังแสดงครบ ยอดคำนวณและข้อมูลราย 15 นาทีคงเดิม เทมเพลต Excel เดิมยังมีโครง 12 ประเภท
+
 ## เปิดในเครื่องอีกครั้ง
 
 จากโฟลเดอร์โครงการ ถ้าลิงก์ยังเปิดได้ ไม่ต้องรันซ้ำ ถ้าหยุดตัวเสิร์ฟแล้วและยังมี `dist/browser/` ให้รัน
@@ -39,11 +47,14 @@ Vite ใช้ `browser/vite.mjs` แทนที่ตัวเรียก API
 
 ```powershell
 node browser/check.mjs demo
+node browser/check.mjs five
 node browser/check.mjs v2
+node browser/check.mjs five-v2
 node browser/check.mjs batch
+node browser/check.mjs batch-five
 node browser/check.mjs mixed
 node browser/check.mjs isolation
-.venv/Scripts/python browser/verify.py demo v2 batch mixed
+.venv/Scripts/python browser/verify.py demo five v2 five-v2 batch batch-five mixed
 ```
 
 เฉพาะเครื่องที่มีไฟล์กบินทร์บุรีและสคริปต์อ้างอิงส่วนตัวของ RC4 ให้ตรวจสคริปต์ในเครื่องก่อนรันคำสั่งต่อไปนี้ ข้อมูลที่สร้างอยู่ใน `outputs/browser-check/` ซึ่ง Git ละเว้น รวมถึงไฟล์ Preset ที่ใช้เปิดคู่กับสมุดงานจริง
@@ -51,8 +62,9 @@ node browser/check.mjs isolation
 ```powershell
 .venv/Scripts/python browser/verify.py prepare
 node browser/check.mjs reference
+node browser/check.mjs reference-five
 node browser/check.mjs matrix
-.venv/Scripts/python browser/verify.py reference matrix
+.venv/Scripts/python browser/verify.py reference reference-five matrix
 ```
 
 ดู [ขอบเขตผลตรวจ](../docs/development/EVIDENCE_TMC_BROWSER.md) ก่อนใช้งาน

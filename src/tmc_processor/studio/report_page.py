@@ -42,7 +42,7 @@ def _header(a: Art, r: Report):
 def _columns(r, by_route):
     if by_route:
         return [(s.label, s.values) for s in r.table]
-    return [(v, {h: r.by_class.get((v, h)) for h in r.all_hours}) for v in VEHICLE_CLASSES]
+    return [(v, {h: r.by_class.get((v, h)) for h in r.all_hours}) for v in r.visible_classes]
 
 
 def _grid(a: Art, r: Report, width, height, by_route):
@@ -180,12 +180,17 @@ def _trend(a: Art, r: Report, width, height):
 def _composition(a: Art, r: Report, width, height):
     a.title(width, "สัดส่วนยานพาหนะ", f"คิดจากจำนวนรถ {number(r.count)} คัน")
     half = width / 2
-    a.line(half, 38, half, height)
-    ordered = sorted(VEHICLE_CLASSES, key=lambda v: -(r.class_counts[v] or 0))
-    ry = (height - 36) / 6
+    ordered = sorted(r.visible_classes, key=lambda v: -(r.class_counts[v] or 0))
+    rows = len(ordered)
+    if rows > 6:
+        rows = (rows + 1) // 2
+        a.line(half, 38, half, height)
+    else:
+        half = width
+    ry = (height - 36) / rows
     for i, code in enumerate(ordered):
-        x = (half + 18) * (i // 6)
-        y = 36 + ry * (i % 6) + ry * 0.5
+        x = (half + 18) * (i // rows)
+        y = 36 + ry * (i % rows) + ry * 0.5
         count = r.class_counts[code]
         share = count / r.count if r.count and count is not None else None
         bw = half - 270
@@ -199,8 +204,9 @@ def _composition(a: Art, r: Report, width, height):
 
 def _notes(r: Report):
     sources = {s.route.origin for s in r.diagram}
+    scope = f"สำรวจ {len(r.classes)} ประเภท" if len(r.classes) < len(VEHICLE_CLASSES) else ""
     missing = "— ไม่มีข้อมูล" if r.blanks or set(r.legs) - sources else ""
-    return _join("คำนวณยอดรวมก่อนปัดเศษ", "Peak เฉพาะชีตที่เลือก" if r.partial_peak else "", missing)
+    return _join(scope, "คำนวณยอดรวมก่อนปัดเศษ", "Peak เฉพาะชีตที่เลือก" if r.partial_peak else "", missing)
 
 
 def page(r: Report) -> Art:
@@ -211,10 +217,12 @@ def page(r: Report) -> Art:
         flow(a, r)
     with a.group(46, 821):
         _peak_cards(a, r)
-    with a.group(766, 156):
-        _grid(a, r, 970, 377, True)
-    with a.group(766, 554):
-        _grid(a, r, 970, 361, False)
+    for by_route, y, height in ((True, 156, 377), (False, 554, 361)):
+        columns = len(_columns(r, by_route))
+        fixed = 140 if by_route else 215
+        width = min(970, max(600, fixed + columns * 170))
+        with a.group(766 + (970 - width) / 2, y):
+            _grid(a, r, width, height, by_route)
     with a.group(46, 945):
         _trend(a, r, 688, 220)
     with a.group(766, 945):

@@ -211,10 +211,11 @@ class Observations:
                 messages.append(f"{group['aggregate']} มียอดตามช่วงเวลาและประเภทรถไม่ตรงกับชีตย่อย หรือมีชีตย่อยไม่ครบ")
         return messages
 
-    def preview(self, included: list[str]) -> list[dict]:
-        if self.conflicts(included) or any(not self.hourly[k] for k in included):
+    def preview(self, included: list[str], hourly=None) -> list[dict]:
+        hourly = self.hourly if hourly is None else hourly
+        if self.conflicts(included) or any(not hourly[k] for k in included):
             return []
         totals: Counter = Counter()
         for name in included:
-            totals.update(self.hourly[name])
+            totals.update(hourly[name])
         return [{"hour": f"{hour:02}:00", "count": total} for hour, total in sorted(totals.items())]

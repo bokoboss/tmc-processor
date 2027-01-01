@@ -242,6 +242,7 @@ function useWorkspace() {
     const init: Partial<Config> = {}
     if (Object.keys(meta).length) init.setup = batch ? sharedSetup(meta) : meta
     if (draft.site) init.site = draft.site
+    if (draft.vehicleClasses) init.vehicleClasses = draft.vehicleClasses
     if (draft.scheme) init.scheme = draft.scheme
     if (Object.keys(init).length && readable(first)) {
       const configured = await action('configure', { config:init }, batch ? '*' : first.id)

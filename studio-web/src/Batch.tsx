@@ -4,7 +4,7 @@ import { Archive, ArrowRight, CheckCheck, ChevronRight, CircleAlert, CircleCheck
 import { clean, attention, packageStatus, readable, textValue, timeRange, validItem } from './model.ts'
 import type { Item } from './model.ts'
 import { Cancel, Choice, Dialog, Header, Page, Panel, Alert, Meta } from './ui.tsx'
-import { ProjectButton } from './Data.tsx'
+import { ProjectButton, VehiclePicker } from './Data.tsx'
 import { PeakFields, selectedPeaks, validPeriods } from './Analysis.tsx'
 import { useStudio } from './workspace.tsx'
 
@@ -97,6 +97,7 @@ export function BatchPage() {
     <Header>
       <button className="plain" onClick={()=>files.current?.click()}><FilePlus2/>เปลี่ยนชุดไฟล์</button>
       {validItem(item) && <ProjectButton/>}
+      <VehiclePicker all/>
       <button className="outline" onClick={()=>choosePreset(true)}><FolderOpen/>ใช้ชุดเดิมทุกไฟล์</button>
       {group.length>0 && <button className="solid" data-action="bulk-confirm"
         onClick={()=>setDialog('confirm')}><CheckCheck/>ยืนยันไฟล์ปกติ {group.length} ไฟล์</button>}

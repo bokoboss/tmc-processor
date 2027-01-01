@@ -1,5 +1,7 @@
 """Local comparison of Playwright downloads with the RC4 Python implementation."""
 from io import BytesIO
+from collections import defaultdict
+from math import isclose
 from pathlib import Path
 from zipfile import ZipFile
 import json
@@ -43,20 +45,53 @@ def compare_books(a, b, sheets=None):
     right.close()
 
 
+def check_reference_totals(actual):
+    """Recompute fixed-hour peaks directly from archived RC4 quarter-hour rows."""
+    book = load_workbook(base / "reference/rc4-report.xlsx", read_only=True)
+    rows = book["Normalized_Data"].values
+    header = next(rows)
+    slots = defaultdict(float)
+    count = pcu = 0
+    for row in rows:
+        data = dict(zip(header, row))
+        if data["vehicle_class"] not in actual["vehicleClasses"] or data["count"] is None:
+            continue
+        count += data["count"]
+        value = data["count"] * data["pce_factor"]
+        pcu += value
+        if data["include_in_peak"]:
+            slots[str(data["time_start"])[:5]] += value
+    book.close()
+    assert count == actual["total"]["count"] and isclose(pcu, actual["total"]["pcu"])
+    for peak in actual["peaks"]:
+        start, end = (int(t[:2]) for t in actual["windows"][peak["period"]])
+        hours = {f"{h:02}:00": [slots[f"{h:02}:{m:02}"] for m in range(0, 60, 15)]
+                 for h in range(start, end)}
+        winner = max(hours, key=lambda key: sum(hours[key]))
+        volume = sum(hours[winner])
+        assert winner == peak["start"] and isclose(volume, peak["pcu"])
+        assert isclose(volume / (4 * max(hours[winner])), peak["phf"])
+
+
 def single(mode):
     out = base / mode
     actual = json.loads((out / "state.json").read_bytes())
-    if mode == "reference":
-        expected = json.loads((out / "rc4.json").read_bytes())
+    v2 = mode in ("v2", "five-v2")
+    if mode in ("reference", "reference-five"):
+        expected = json.loads((base / "reference/rc4.json").read_bytes())
         assert len(actual["sheets"]) == 24 and len(actual["previewSheets"]) == 20
         assert not actual["duplicates"] and not actual["reviewed"] and expected["reviewed"]
         raw, = Path("samples/raw").glob("*กบินทร์บุรี*.xlsx")
-        preset = out / "preset.json"
+        preset = base / "reference/preset.json"
+        assert actual["mapping"] == expected["mapping"]
+        check_reference_totals(actual)
     else:
         raw = Path("samples/demo/DEMO_TMC1_FourLeg.xlsx")
-        preset = raw.with_name(raw.stem + ("_approach_v2" if mode == "v2" else "") + ".mapping.json")
+        preset = raw.with_name(raw.stem + ("_approach_v2" if v2 else "") + ".mapping.json")
     item = Survey(raw.name, raw.read_bytes())
     item.restore(preset.name, preset.read_bytes())
+    if mode in ("five", "five-v2", "reference-five"):
+        item.configure({"vehicleClasses": item.classes[:5]})
     item.analyze()
     item.confirm(item.suggested)
     state = json.loads(json.dumps(item.snapshot()))
@@ -69,6 +104,18 @@ def single(mode):
     assert not diff, diff
     print(mode, "snapshot matched", len(state), "fields")
     compare_books(out / "rc4-report.xlsx", out / "report.xlsx")
+    if mode == "reference-five":
+        # Compare against the original 12-class RC4 rows. Peak assignment can change.
+        def scoped_rows(path):
+            book = load_workbook(path, read_only=True)
+            header, *rows = book["Normalized_Data"].values
+            book.close()
+            peak = header.index("peak_period")
+            return [row[:peak] + row[peak + 1:] for row in rows
+                    if row[header.index("vehicle_class")] in item.classes]
+        original = scoped_rows(base / "reference/rc4-report.xlsx")
+        assert len(original) == 4800 and original == scoped_rows(out / "report.xlsx")
+        print("RC4 selected rows matched", len(original))
     with ZipFile(out / "report.xlsx") as book:
         assert book.read("xl/media/image1.png") == (out / "a4.png").read_bytes()
     pdf = PdfReader(out / "report.pdf")
@@ -84,7 +131,7 @@ def single(mode):
         rgb = delta.split()
         hist = ImageChops.lighter(ImageChops.lighter(*rgb[:2]), rgb[2]).histogram()
         print(name, image.size, "pixels changed %", round(100*(1-hist[0]/sum(hist)), 3))
-    for kind in (["standard"] if mode == "v2" else ["standard", "safe"]):
+    for kind in (["standard"] if v2 else ["standard", "safe"]):
         native = item.legacy(kind)
         assert item.legacy_mode == kind
         sheets = ["Normalized_Data", "Peak_PHF", "PHF_15min", "Movement_Summary", "Hourly_Summary"]
@@ -137,6 +184,9 @@ def batch(mode):
             assert combined[0][:-1] == daily[0]
             expected.extend(row + (name.split("/")[0],) for row in daily[1:])
         assert combined[1:] == expected
+        if mode == "batch-five":
+            assert len(expected) == 1920
+            assert len({r[combined[0].index("vehicle_class")] for r in expected}) == 5
         print("batch matched", len(expected))
 
 
@@ -144,7 +194,7 @@ if __name__ == "__main__":
     for case in sys.argv[1:]:
         if case == "prepare":
             prepare()
-        elif case in ("batch", "mixed"):
+        elif case in ("batch", "mixed", "batch-five"):
             batch(case)
         elif case == "matrix":
             matrix()
