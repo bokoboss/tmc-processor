@@ -3,8 +3,10 @@ import {mkdirSync,writeFileSync,readdirSync,readFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 
 const mode = process.argv[2] || 'demo'
-assert(['reference','matrix','demo','v2','batch','mixed','isolation'].includes(mode))
-const real = mode==='reference' || mode==='matrix'
+assert(['reference','reference-five','matrix','demo','v2','five-v2','batch','mixed','isolation','five','batch-five'].includes(mode))
+const real = mode==='reference' || mode==='reference-five' || mode==='matrix'
+const v2 = mode==='v2' || mode==='five-v2'
+const five = ['five','five-v2','reference-five'].includes(mode)
 const out = 'outputs/browser-check/'+mode+'/'
 mkdirSync(out,{recursive:true})
 const browser = await chromium.launch({executablePath:process.env.CHROMIUM})
@@ -44,6 +46,15 @@ await context.addInitScript(()=>{
 let start = Date.now()
 function time(label) {console.log(label,Date.now()-start);start=Date.now()}
 const action = key=>page.locator('[data-action="'+key+'"]').click()
+async function chooseFive(batch) {
+  await page.getByRole('button',{name:/ประเภทรถที่สำรวจ/}).click()
+  const dialog=page.getByRole('dialog',{name:'ประเภทรถที่สำรวจ'})
+  await dialog.getByText('ล้างทั้งหมด').click()
+  assert(await dialog.locator('button.solid').isDisabled())
+  for(let i=0;i<5;i++) await dialog.getByRole('checkbox').nth(i).check()
+  await dialog.getByText(batch?'ใช้ทั้งชุด · 5 ประเภท':'ใช้การเลือก · 5 ประเภท').click()
+  await dialog.waitFor({state:'hidden'})
+}
 const idle = async()=>{
   await page.locator('.workspace:not([inert])').waitFor()
   if(await page.locator('.toast.error,.overlay[role=alert]').count()) throw Error('workspace error')
@@ -61,7 +72,7 @@ try {
   }
   const base='samples/demo/DEMO_TMC1_FourLeg'
   const file=real?'samples/raw/'+readdirSync('samples/raw').find(n=>n.includes('กบินทร์บุรี')&&n.endsWith('.xlsx')):base+'.xlsx'
-  const preset=real?'outputs/browser-check/reference/preset.json':base+(mode==='v2'?'_approach_v2':'')+'.mapping.json'
+  const preset=real?'outputs/browser-check/reference/preset.json':base+(v2?'_approach_v2':'')+'.mapping.json'
   if(mode==='isolation') {
     const other=await context.newPage()
     await other.goto(origin)
@@ -85,7 +96,7 @@ try {
     await page.waitForFunction(()=>window.snapshot?.items.length===0)
     assert.deepEqual(await other.evaluate(()=>window.snapshot.items[0].total),b)
     time('two tabs + reload')
-  } else if(mode==='batch' || mode==='mixed') {
+  } else if(mode==='batch' || mode==='mixed' || mode==='batch-five') {
     await page.locator('[data-stage=batch]').click()
     if(mode==='mixed') {
       const upload=(name,buffer)=>({name,mimeType:'application/octet-stream',buffer})
@@ -104,10 +115,12 @@ try {
     await page.setInputFiles('#preset',preset)
     await idle()
     time('batch import + restore')
+    if(mode==='batch-five') await chooseFive(true)
     await action('bulk-analyze')
     await action('accept-bulk')
     await idle()
     time('batch analyze')
+    if(mode==='batch-five') assert(await page.evaluate(()=>window.snapshot.items.every(i=>i.vehicles.length===5)))
     for(let i=0;i<2;i++) {
       await action('confirm')
       await idle()
@@ -118,6 +131,7 @@ try {
     await download.saveAs(out+'batch.zip')
     time('batch confirm + zip')
   } else {
+    if(five) await chooseFive(false)
     await page.setInputFiles('#workbooks',file)
     await idle()
     time('import')
@@ -145,6 +159,11 @@ try {
     const state=await page.evaluate(()=>window.snapshot.items[0])
     writeFileSync(out+'state.json',JSON.stringify(state))
     assert(state.confirmed)
+    if(five) {
+      assert.equal(state.vehicles.length,5)
+      if(!real) assert.equal(state.total.count,21605)
+      assert(state.warnings.some(w=>w.includes('นอกขอบเขต')))
+    }
     async function save(name, locator) {
       const [d]=await Promise.all([page.waitForEvent('download'),locator.click()])
       assert(d.suggestedFilename().endsWith(name))
@@ -180,7 +199,7 @@ try {
     } else {
       await save('standard.xlsx',page.getByText('Standard',{exact:true}).first())
       time('standard')
-      if(mode!=='v2') {
+      if(!v2) {
         await save('safe.xlsx',page.getByText('Safe PNG',{exact:true}).first())
         time('safe')
       } else {

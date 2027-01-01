@@ -14,6 +14,8 @@ function Controls() {
   const { options, setOptions } = useStudio()
   const [chart, table] = ['splitDiagram','splitTable'] as const
   return <div className="options">
+    <label className="check"><input type="checkbox" checked={!!options.hideZero}
+      onChange={e=>setOptions({...options,hideZero:e.target.checked})}/>ซ่อนประเภทรถยอดศูนย์ทั้งวัน</label>
     <h3>ทางหลักและทางขนาน</h3>
     {[chart,table].map((key,i)=><div className="row" key={key}>
       <span>{i?'ตาราง':'แผนภาพ'}</span>

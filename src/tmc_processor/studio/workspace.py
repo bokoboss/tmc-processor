@@ -40,12 +40,12 @@ def message(err: Exception) -> str:
 
 
 def options(value: Any) -> dict:
-    base = {"splitDiagram": True, "splitTable": True, "period": "all"}
+    base = {"hideZero": False, "splitDiagram": True, "splitTable": True, "period": "all"}
     if not isinstance(value, dict) or set(value) - base.keys():
         raise InputError("ตัวเลือกรายงานไม่ถูกต้อง")
     result = {**base, **value}
     if result["period"] not in ("all", "AM", "PM") or any(
-        not isinstance(result[key], bool) for key in ("splitDiagram", "splitTable")
+        not isinstance(result[key], bool) for key in ("splitDiagram", "splitTable", "hideZero")
     ):
         raise InputError("ช่วงเวลาหรือการแสดงทางขนานไม่ถูกต้อง")
     return result

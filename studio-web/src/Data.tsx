@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ArrowRight, ArrowUp, CheckCircle2, ChevronRight, FileSpreadsheet, FileText, FolderOpen, Layers3,
   MapPin, PencilLine, Route, Signpost, SlidersHorizontal, Table2, UploadCloud, X } from 'lucide-react'
-import { cardinals, defaultAngles, legs, names, number, siteNames, textValue } from './model.ts'
+import { vehicleTypes, cardinals, defaultAngles, legs, names, number, siteNames, textValue } from './model.ts'
 import type { Leg, Scheme, Setup, Site } from './model.ts'
 import { convertScheme, hasFrontage, inUse, routeProblem, withFrontage } from './traffic.ts'
 import { sharedSetup, useStudio } from './workspace.tsx'
@@ -184,7 +184,7 @@ function DropArea() {
     </div>
     <h2>{project?'เลือก Excel ต้นฉบับ':'เลือกไฟล์สำรวจ Excel'}</h2>
     {project ? <button className="plain" onClick={()=>setProject(null)}>{project.name}<X/></button> :
-      <p>{import.meta.env.MODE==='browser'?'รุ่นทดลอง · ประมวลผลในแท็บนี้ ปิดหรือรีโหลดแล้วงานจะหาย':'ลากไฟล์มาวางที่นี่ หรือเลือกจากเครื่อง'}</p>}
+      <p>{import.meta.env.MODE==='browser'?'Beta 2 · ประมวลผลในแท็บนี้ ปิดหรือรีโหลดแล้วงานจะหาย':'ลากไฟล์มาวางที่นี่ หรือเลือกจากเครื่อง'}</p>}
     <button className="solid large-btn" onClick={()=>files.current?.click()}><FolderOpen/>{batch?'เลือกหลายไฟล์':'เลือกไฟล์สำรวจ'}</button>
     <small>{batch?'สูงสุด 24 ไฟล์ · ไฟล์ละไม่เกิน 24 MB · รวม 96 MB':project?'ระบบจะตรวจชื่อชีตก่อนเปิดงาน':'หรือเลือก “หลายไฟล์” สำหรับการสำรวจหลายวัน'}</small>
   </div>
@@ -192,7 +192,7 @@ function DropArea() {
 function Workbook() {
   const { item, files, open, draft } = useStudio()
   const used = item.mapping.filter(inUse).map(m=>m.raw_sheet)
-  const safe = !!item.preview?.length && !draft.mapping
+  const safe = !!item.preview?.length && !draft.mapping && !draft.vehicleClasses
   const count = safe ? item.preview.reduce((s,row)=>s+row.count,0) : null
   return <div className="workbook scroll">
     <div className="file-info">
@@ -218,6 +218,46 @@ function Workbook() {
       <button className="outline" onClick={()=>open('sheets')}>ตรวจชีตที่ใช้คำนวณ<ArrowRight/></button></div>}
   </div>
 }
+const vehicleLabels = ['จักรยาน','จยย./สามล้อ','รถนั่ง ≤ 7 คน','รถนั่ง > 7 คน','โดยสารเล็ก','โดยสารกลาง',
+  'โดยสารใหญ่','บรรทุก 4 ล้อ','บรรทุก 6 ล้อ','บรรทุก 10 ล้อ','พ่วง','กึ่งพ่วง']
+
+export function VehiclePicker({all=false}:{all?:boolean}) {
+  const {config,patch,commit,loaded,state,action} = useStudio()
+  const current = config.vehicleClasses ?? vehicleTypes
+  const [selection,setSelection] = useState<string[] | null>(null)
+  const mixed = all && state.items.some(i=>i.sheets.length && !i.excluded &&
+    (i.vehicleClasses ?? vehicleTypes).join()!==current.join())
+  const close = ()=>setSelection(null)
+  async function apply() {
+    if (!selection?.length) return
+    const change = {vehicleClasses:vehicleTypes.filter(v=>selection.includes(v))}
+    if (!loaded && !all) patch(change)
+    else if (all) {
+      const result = await action('configure',{config:change},'*')
+      if (!result || result.error) return
+    } else if (!(await commit(change))) return
+    close()
+  }
+  return <>
+    <button className="outline" onClick={()=>setSelection(current)}>
+      ประเภทรถที่สำรวจ · {mixed?'หลายชุด':current.length+'/12'}</button>
+    {selection && <Dialog title="ประเภทรถที่สำรวจ" close={close} foot={<>
+      <button className="plain" onClick={close}>ยกเลิก</button>
+      <button className="solid" disabled={!selection.length} onClick={apply}>
+        {all?'ใช้ทั้งชุด':'ใช้การเลือก'} · {selection.length} ประเภท</button></>}>
+      <div className="form-stack">
+        <p>เฉพาะรถที่เลือกจะรวมในยอดรถ PCU และ Peak เมื่อเปลี่ยนต้องวิเคราะห์และยืนยัน Peak ใหม่</p>
+        <div className="row"><button className="plain" onClick={()=>setSelection(vehicleTypes)}>เลือกทั้งหมด</button>
+          <button className="plain" onClick={()=>setSelection([])}>ล้างทั้งหมด</button></div>
+        <div className="grid2">{vehicleTypes.map((code,i)=><label key={code} className="check">
+          <input type="checkbox" checked={selection.includes(code)} onChange={e=>setSelection(
+            e.target.checked?[...selection,code]:selection.filter(v=>v!==code))}/>
+          {code} · {vehicleLabels[i]}</label>)}</div>
+      </div>
+    </Dialog>}
+  </>
+}
+
 export function DataPage() {
   const { state, loaded, item, batch, switchMode, config, files, choosePreset, open, patch, showRaw } = useStudio()
   const replacing = state.items.length>0 && state.batch!==batch
@@ -240,6 +280,7 @@ export function DataPage() {
           <><Meta><FileSpreadsheet/>รอเลือกสมุดงานสำรวจ</Meta>
             <button className="solid" onClick={()=>files.current?.click()} disabled>{batch?'ดูคิวงาน':'ไปจับคู่ทิศทาง'}<ArrowRight/></button></>}>
         <div className="project-content scroll">
+          <VehiclePicker/>
           <Basics setup={config.setup} change={setup=>patch({setup})} shared={batch && !show}/>
           {show ? <div className="home-map dotted"><Road config={config} compact/></div> :
             <article className="intro">

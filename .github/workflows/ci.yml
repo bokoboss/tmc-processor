@@ -39,8 +39,8 @@ jobs:
           server=$!
           trap 'kill "$server"' EXIT
           curl -fsS --retry 5 --retry-connrefused http://127.0.0.1:8795/ >/dev/null
-          for mode in demo v2 batch mixed isolation; do node browser/check.mjs "$mode"; done
-          python browser/verify.py demo v2 batch mixed
+          for mode in demo five v2 five-v2 batch batch-five mixed isolation; do node browser/check.mjs "$mode"; done
+          python browser/verify.py demo five v2 five-v2 batch batch-five mixed
 
   pytest:
     name: pytest (Python ${{ matrix.python-version }})

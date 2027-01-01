@@ -2,11 +2,20 @@
 
 วิเคราะห์ปริมาณจราจรทางแยกจาก Excel จับคู่ทิศทาง ตรวจชั่วโมงเร่งด่วน และจัดหน้ารายงาน A4 ในเบราว์เซอร์ ใช้ได้ทั้งงานวันเดียวและหลายวัน
 
-[![เปิด TMC Studio](https://img.shields.io/badge/เปิด_TMC_Studio-ใช้งานฟรี-086853?style=for-the-badge)](https://tmc-studio-clw.pages.dev/) [![Public Beta](https://img.shields.io/badge/Public_Beta-v2.0.0--beta.1-185782?style=for-the-badge)](https://github.com/bokoboss/tmc-processor/releases/tag/v2.0.0-beta.1)
+[![เปิด TMC Studio](https://img.shields.io/badge/เปิด_TMC_Studio-ใช้งานฟรี-086853?style=for-the-badge)](https://tmc-studio-clw.pages.dev/) [![Public Beta](https://img.shields.io/badge/Public_Beta-v2.0.0--beta.2-185782?style=for-the-badge)](https://github.com/bokoboss/tmc-processor/releases/tag/v2.0.0-beta.2)
 
-**[เปิดเว็บ](https://tmc-studio-clw.pages.dev/)** · [ดาวน์โหลด Excel ตัวอย่าง](https://raw.githubusercontent.com/bokoboss/tmc-processor/main/samples/demo/DEMO_TMC1_FourLeg.xlsx) · [ชุดไฟล์ตัวอย่าง](samples/demo/) · [ข้อมูลรุ่นเบต้า](docs/releases/v2.0.0-beta.1.md)
+**[เปิดเว็บ](https://tmc-studio-clw.pages.dev/)** · [ดาวน์โหลด Excel ตัวอย่าง](https://raw.githubusercontent.com/bokoboss/tmc-processor/main/samples/demo/DEMO_TMC1_FourLeg.xlsx) · [ชุดไฟล์ตัวอย่าง](samples/demo/) · [ข้อมูลรุ่นเบต้า](docs/releases/v2.0.0-beta.2.md)
 
 ![หน้าส่งออกรายงาน A4 แบบแนวนอนจากข้อมูลจำลอง](docs/figures/studio-export.png)
+
+## ใหม่ใน Beta 2 · เลือกประเภทรถที่สำรวจ
+
+ถ้าโครงการสำรวจรถ 5 ประเภท ให้กด **ประเภทรถที่สำรวจ** → **ล้างทั้งหมด** แล้วเลือก 5 รายการให้ตรงกับคอลัมน์ใน Excel กด **ใช้การเลือก** สำหรับงานเดี่ยว หรือ **ใช้ทั้งชุด** สำหรับหลายไฟล์ งานที่สำรวจครบ 12 ประเภทใช้ค่าเริ่มต้นได้เลย
+
+![ตัวอย่างการเลือก 5 จาก 12 ประเภทใน TMC Studio](docs/figures/studio-vehicles.png)
+
+- **เปลี่ยนชุดรถ** แล้ววิเคราะห์และยืนยัน Peak อีกครั้ง จำนวนคัน PCU และ PHF จะคำนวณตามชุดที่เลือก บันทึกชุดนี้ไว้ใช้ซ้ำได้ใน Preset หรือไฟล์โครงการ
+- **ซ่อนประเภทรถยอดศูนย์ทั้งวัน** ตอนส่งออก เมื่อต้องการย่อตารางและกราฟโดยคงยอดและข้อมูลราย 15 นาทีไว้ ช่องว่างหรือข้อมูลที่ขาดจะไม่ถูกซ่อนเป็นศูนย์
 
 ## ลองทำรายงานแรก
 
@@ -38,7 +47,7 @@
 
 **เว็บ Studio บน Pages** โหลดเครื่องมือจากโฮสต์แล้วอ่านและคำนวณ Excel ในแท็บ ไม่มีขั้นตอนอัปโหลดไฟล์สำรวจไปประมวลผลบนเซิร์ฟเวอร์ เมื่อโหลดครบแล้วทำงานต่อได้แม้เครือข่ายหลุด **ดาวน์โหลดผลก่อนรีโหลดหรือปิดแท็บ** เพราะงานในหน่วยความจำจะหาย การเปิดเว็บครั้งใหม่ยังต้องเข้าถึงโฮสต์
 
-รุ่นเบต้าผ่านการเทียบข้อมูลกับ RC4 บน Chromium แล้ว ภาพอาจต่างระดับพิกเซลและชุดใหญ่ใช้หน่วยความจำสูง ควรเริ่มจากไฟล์จำนวนน้อย ตรวจผลก่อนใช้จริง และดู [ผลทดสอบในเครื่อง](docs/development/EVIDENCE_TMC_BROWSER.md)
+รุ่นเบต้าผ่านการเทียบข้อมูลกับ RC4 บน Chromium แล้ว ภาพอาจต่างระดับพิกเซลและชุดใหญ่ใช้หน่วยความจำสูง ควรเริ่มจากไฟล์จำนวนน้อย ตรวจผลก่อนใช้จริง และดู [ผลทดสอบในเครื่อง](docs/development/EVIDENCE_TMC_STUDIO_BETA2.md)
 
 ## รุ่นเดิมและคู่มือ
 
@@ -48,7 +57,7 @@
 
 ## สำหรับนักพัฒนา
 
-ดู [วิธีสร้างและทดสอบเว็บ static](browser/README.md) และ [สถาปัตยกรรม Studio](docs/architecture/tmc-studio.html) เลขรุ่น 2.0.0-beta.1 ใช้กับ Studio Browser ส่วนแพ็กเกจ Python ยังคงเป็น [1.2.0](docs/releases/v1.2.0.md) และตัวเปิดเดิมยังอยู่ครบ
+ดู [วิธีสร้างและทดสอบเว็บ static](browser/README.md) และ [สถาปัตยกรรม Studio](docs/architecture/tmc-studio.html) เลขรุ่น 2.0.0-beta.2 ใช้กับ Studio Browser ส่วนแพ็กเกจ Python ยังคงเป็น [1.2.0](docs/releases/v1.2.0.md) และตัวเปิดเดิมยังอยู่ครบ
 
 ```sh
 python -m pip install -e ".[dev,studio,studio-test]"

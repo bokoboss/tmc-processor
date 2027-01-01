@@ -207,6 +207,20 @@ class Report:
         self.class_counts = {
             v: total(self.by_class.get((v, h)) for h in self.hours) for v in VEHICLE_CLASSES
         }
+        self.classes = snapshot.get("vehicleClasses", VEHICLE_CLASSES)
+        self.visible_classes = self.classes
+        if options.get("hideZero"):
+            # The hourly table spans the full day even in a Peak-only view.
+            intervals = len(raw[["raw_sheet", "minute"]].drop_duplicates())
+            statuses = normalized.attrs.get("count_status", {})
+            measured_zero = pd.Series(False, index=raw.index)
+            for sheet, rows in raw.groupby("raw_sheet"):
+                values = statuses.get(sheet, ())
+                if len(values) == len(rows):
+                    measured_zero.loc[rows.index] = [value == "zero" for value in values]
+            zero = {code for code, rows in raw.groupby("vehicle_class")
+                    if len(rows) == intervals and measured_zero.loc[rows.index].all()}
+            self.visible_classes = [v for v in self.classes if v not in zero] or self.classes
         self.diagram = self._group(self.split_diagram)
         self.table = self._group(self.split_table)
         self.has_frontage = bool(self.frontage_legs)

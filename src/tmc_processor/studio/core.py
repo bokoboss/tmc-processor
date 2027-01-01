@@ -11,7 +11,7 @@ from typing import Any
 
 from ..application import services
 from ..application.workflow import single_workflow_revisions, synchronize_workflow
-from ..constants import AM_WINDOW, DEFAULT_PEAK_MODE, PM_WINDOW
+from ..constants import VEHICLE_CLASSES, AM_WINDOW, DEFAULT_PEAK_MODE, PM_WINDOW
 from ..metadata import setup_with_metadata
 from ..movement_scheme import MOVEMENT_SCHEMES, MOVEMENT_SCHEME_V1, MOVEMENT_SCHEME_V2
 from ..pcu import get_default_pce_factors, validate_pce_factors
@@ -106,6 +106,7 @@ class Survey:
         self.scheme = MOVEMENT_SCHEME_V1
         self.site = site_settings({})
         self.mapping = initial_rows(list(self.source.raw))
+        self.classes = list(VEHICLE_CLASSES)
         self.pce = get_default_pce_factors()
         self.windows = {"AM": list(AM_WINDOW), "PM": list(PM_WINDOW)}
         self.reviewed = False
@@ -137,7 +138,7 @@ class Survey:
             network["frontageLegs"] = self.site["frontageLegs"]
         revisions = single_workflow_revisions(
             source_revision=self.source_revision,
-            mapping={"rows": self.mapping, "site": network, "review": bool(self.duplicates and self.reviewed)},
+            mapping={"rows": self.mapping, "classes": self.classes, "site": network, "review": bool(self.duplicates and self.reviewed)},
             pce_factors=self.pce, peak_mode=DEFAULT_PEAK_MODE, peak_windows=self.windows,
             movement_code_scheme=self.scheme,
             export_config={"setup": self.setup, "site": self.site, "options": self._export_options},
@@ -178,8 +179,13 @@ class Survey:
 
     def configure(self, config: dict) -> None:
         """Validate the entire change before applying it, allowing an incomplete mapping draft."""
-        if not isinstance(config, dict) or set(config) - {"setup", "mapping", "pce", "windows", "scheme", "site", "reviewed"}:
+        if not isinstance(config, dict) or set(config) - {"setup", "mapping", "pce", "windows", "scheme", "site", "reviewed", "vehicleClasses"}:
             raise ValueError("ตั้งค่าโครงการไม่ถูกต้อง")
+        selected = config.get("vehicleClasses", self.classes)
+        if (not isinstance(selected, list) or not selected
+                or any(v not in VEHICLE_CLASSES for v in selected) or len(set(selected)) != len(selected)):
+            raise ValueError("เลือกประเภทรถอย่างน้อยหนึ่งประเภทจากรายการโดยไม่ซ้ำกัน")
+        classes = [v for v in VEHICLE_CLASSES if v in selected]
         changes = config.get("setup", {})
         if not isinstance(changes, dict) or set(changes) - self.setup.keys():
             raise ValueError("ตรวจชื่อช่องข้อมูลโครงการ")
@@ -202,10 +208,15 @@ class Survey:
         changed = mapping != self.mapping or scheme != self.scheme
         reviewed = flag(config.get("reviewed", False if changed else self.reviewed))
         issues, duplicates = inspect_routes(mapping, site, {s["name"] for s in self.source.sheets if not s["rows"]})
+        if self.workflow is None or self.classes != classes:
+            self._select_classes(classes)
         self.mapping, self.pce, self.windows = mapping, validation.factors, windows
         self.setup, self.site, self.scheme, self.reviewed = setup, site, scheme, reviewed
         self.duplicates = duplicates
         self.issues = self.source.conflicts(self.included) + issues
+        for sheet in self.source.sheets:
+            if sheet["name"] in self.included and not set(classes).intersection(sheet["vehicles"]):
+                self.issues.append(f'{sheet["name"]} ไม่มีประเภทรถที่เลือก')
         if duplicates and not reviewed:
             self.issues.append("ตรวจและยืนยันกลุ่มชีตที่จับคู่เส้นทางซ้ำก่อนวิเคราะห์")
         self._sync()
@@ -215,6 +226,36 @@ class Survey:
                 project=setup["project_name"], tmc_id=setup["tmc_id"],
                 tmc_name=setup["tmc_name"], survey_date=setup["survey_date"],
             )
+
+    def _select_classes(self, classes: list[str]) -> None:
+        """Keep mapping counts and previews aligned without changing the raw sheet viewer."""
+        self.classes = classes
+        self.scope_sheets = []
+        self.scope_hours = {}
+        self.scope_warnings = {}
+        for sheet in self.source.sheets:
+            name = sheet["name"]
+            messages = []
+            absent = [v for v in classes if v not in sheet["vehicles"]]
+            if absent:
+                messages.append(f"ขาดคอลัมน์ที่เลือก {', '.join(absent)}")
+            hours = self.source.hourly[name]
+            if classes != VEHICLE_CLASSES:
+                hours = {}
+                excluded = set()
+                for row in self.source.raw[name].itertuples(index=False):
+                    if row.vehicle_class in classes:
+                        hour = row.time_start.hour
+                        hours[hour] = hours.get(hour, 0.0) + row.count
+                    elif row.count != 0:
+                        excluded.add(row.vehicle_class)
+                if excluded:
+                    codes = ", ".join(v for v in VEHICLE_CLASSES if v in excluded)
+                    messages.append(f"มียอดนอกขอบเขต {codes} ซึ่งจะไม่รวมในการคำนวณ")
+            if messages:
+                self.scope_warnings[name] = name + " " + " · ".join(messages)
+            self.scope_hours[name] = hours
+            self.scope_sheets.append({**sheet, "total": sum(hours.values()) if hours else None})
 
     def _legacy_setup(self, periods: dict) -> dict:
         options = setup_with_metadata({
@@ -232,8 +273,12 @@ class Survey:
         return options
 
     def _process(self, periods: dict) -> Result:
+        source = self.source.raw
+        if self.classes != VEHICLE_CLASSES:
+            source = {name: frame.loc[frame.vehicle_class.isin(self.classes)].copy()
+                      for name, frame in source.items()}
         args = dict(
-            source=self.source.raw, mapping=processor_frame(self.mapping, self.scheme),
+            source=source, mapping=processor_frame(self.mapping, self.scheme),
             setup=self._legacy_setup(periods), pce_factors=self.pce, peak_mode=DEFAULT_PEAK_MODE,
             peak_windows={p: tuple(v) for p, v in self.windows.items()},
             confirmed_peak_periods={p: tuple(v) for p, v in periods.items()} or None,
@@ -246,11 +291,14 @@ class Survey:
             result = services.analyze_single(**args, generate_workbook=False)
         if result.normalized.empty or not all(math.isfinite(result.normalized[k].sum()) for k in ("count", "pcu")):
             raise ValueError("ไม่มียอดสำหรับวิเคราะห์ หรือมีค่าตัวเลขนอกช่วงคำนวณ")
-        result.normalized.attrs["missing_counts"] = {s: self.source.missing[s] for s in self.included}
+        result.normalized.attrs["missing_counts"] = {
+            name: [pair for pair in self.source.missing[name] if pair[1] in self.classes]
+            for name in self.included
+        }
         # The processor maps non-numeric cells to zero. Keep source status
         # separate from its calculation columns, in original per-sheet order.
         result.normalized.attrs["count_status"] = {
-            name: tuple(self.source.raw[name]["source_count_status"]) for name in self.included
+            name: tuple(source[name]["source_count_status"]) for name in self.included
         }
         return result
 
@@ -286,7 +334,8 @@ class Survey:
     def snapshot(self) -> dict:
         included = self.included
         warnings = self._import_warnings + self.source.warnings(included, self.setup["survey_date"])
-        preview = self.source.preview(included)
+        warnings.extend(self.scope_warnings[name] for name in included if name in self.scope_warnings)
+        preview = self.source.preview(included, self.scope_hours)
         if any(row["include_in_report"] and "combined" in (row["from_stream"], row["to_stream"])
                for row in self.mapping):
             warnings.append("ต้นฉบับมีรายการที่นับรวมทางหลักและทางขนาน แยกยอดย่อยของรายการนั้นไม่ได้")
@@ -295,7 +344,8 @@ class Survey:
         if self.legacy_notice:
             warnings.append(self.legacy_notice)
         return deepcopy({
-            "filename": self.filename, "sheets": self.source.sheets, "setup": self.setup,
+            "filename": self.filename, "sheets": self.scope_sheets, "setup": self.setup,
+            "vehicleClasses": self.classes,
             "scheme": self.scheme, "site": self.site, "mapping": self.mapping, "pce": self.pce,
             "defaults": {"pce": get_default_pce_factors(), "windows": {"AM": list(AM_WINDOW), "PM": list(PM_WINDOW)}},
             "windows": self.windows, "reviewed": self.reviewed, "issues": self.issues,

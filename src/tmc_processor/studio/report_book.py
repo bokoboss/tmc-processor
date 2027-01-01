@@ -85,7 +85,7 @@ def _hour_rows(r, directions):
     for h in [*r.all_hours, None]:
         scope = r.all_hours if h is None else [h]
         values = ([s.volume(scope) for s in r.table] if directions else
-                  [total(r.by_class.get((v, t)) for t in scope) for v in VEHICLE_CLASSES])
+                  [total(r.by_class.get((v, t)) for t in scope) for v in r.visible_classes])
         yield [
             hour_label(h) if h is not None else "รวม", *values, total(r.counts.get(t) for t in scope),
             total(r.by_hour.get(t) for t in scope),
@@ -123,7 +123,7 @@ def _intervals(r):
     for (sheet, minute), (counts, pcu, peak) in rows.items():
         yield [
             sheet, r.routes[sheet].label, clock(minute), clock(minute + 15), bool(peak),
-            *[counts.get(v) for v in VEHICLE_CLASSES], total(counts.values()), total(pcu),
+            *[counts.get(v) for v in r.classes], total(counts.values()), total(pcu),
         ]
 
 
@@ -145,8 +145,8 @@ def _charts(book, r, by_hour, shares):
     composition.height, composition.width = 11, 22
     composition.legend = None
     composition.y_axis.numFmt = "0%"
-    composition.add_data(Reference(shares, min_col=5, min_row=1, max_row=13), titles_from_data=True)
-    composition.set_categories(Reference(shares, min_col=1, min_row=2, max_row=13))
+    composition.add_data(Reference(shares, min_col=5, min_row=1, max_row=shares.max_row), titles_from_data=True)
+    composition.set_categories(Reference(shares, min_col=1, min_row=2, max_row=shares.max_row))
     composition.series[0].graphicalProperties.solidFill = "075F94"
     ws.add_chart(composition, "B23")
 
@@ -159,7 +159,7 @@ def workbook(r: Report, png: bytes) -> bytes:
         book, "Directions", ["เวลา", *(s.label for s in r.table), "รวมคัน", "รวม PCU"],
         _hour_rows(r, True), summary=True,
     )
-    _sheet(book, "Vehicles", ["เวลา", *VEHICLE_CLASSES, "รวมคัน", "รวม PCU"],
+    _sheet(book, "Vehicles", ["เวลา", *r.visible_classes, "รวมคัน", "รวม PCU"],
            _hour_rows(r, False), summary=True)
     _sheet(book, "Peak", ["ช่วง", "เริ่ม", "สิ้นสุด", "PCU/ชม.", "PCU สูงสุด 15 นาที", "PHF"],
            ([p, clock(pk.start), clock(pk.start + 60), pk.volume, pk.max_15, pk.phf]
@@ -168,7 +168,7 @@ def workbook(r: Report, png: bytes) -> bytes:
         book, "Composition", ["รหัส", "ประเภทรถ", "PCE", "จำนวนคัน", "สัดส่วน"],
         ([v, THAI_VEHICLE_LABELS[v], r.pce[v], r.class_counts[v],
           r.class_counts[v] / r.count if r.count and r.class_counts[v] is not None else None]
-         for v in VEHICLE_CLASSES), widths=(14, 44),
+         for v in r.visible_classes), widths=(14, 44),
     )
     for row in shares.iter_rows(min_row=2, min_col=5, max_col=5):
         row[0].number_format = "0.00%"
@@ -179,13 +179,14 @@ def workbook(r: Report, png: bytes) -> bytes:
     )
     _sheet(
         book, "Intervals",
-        ["ชีต", "เส้นทาง", "เริ่ม", "สิ้นสุด", "หา Peak", *VEHICLE_CLASSES, "รวมคัน", "รวม PCU"],
+        ["ชีต", "เส้นทาง", "เริ่ม", "สิ้นสุด", "หา Peak", *r.classes, "รวมคัน", "รวม PCU"],
         _intervals(r), widths=(31, 19),
     )
     _sheet(
         book, "Survey", ["รายการ", "ข้อมูล"],
         [*r.setup.items(), ("scheme", "approach_movement" if r.v2 else "from_to"), ("site", r.site["type"]),
          *([("frontageLegs", ",".join(k for k in r.legs if k in r.frontage_legs))] if "frontageLegs" in r.site else []),
+         *([("vehicle_classes", ", ".join(r.classes))] if r.classes != VEHICLE_CLASSES else []),
          ("period", r.period), ("splitDiagram", r.split_diagram), ("splitTable", r.split_table),
          ("blank_values", r.blanks), ("selected_count", r.count), ("selected_pcu", r.pcu),
          *((f"angle_{k}", r.angle(k)) for k in r.legs)], widths=(34, 90),

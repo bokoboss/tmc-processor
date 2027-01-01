@@ -27,7 +27,9 @@ export type Mapping = Route & {
 export type Peak = 'AM' | 'PM'
 export type Range = [string, string]
 export type Periods = Record<Peak, Range>
+export const vehicleTypes = ['Bicy','MC','PC<7','PC>7','LB','MB','HB','LT','MT','HT','TR','STR']
 export type Config = {
+  vehicleClasses?: string[]
   setup: Setup
   scheme: Scheme
   site: Site
@@ -50,7 +52,7 @@ export type Sheet = {
   invalid_values?: number
 }
 export type Hour = { hour: string; count: number; pcu?: number }
-export type Options = { splitDiagram: boolean; splitTable: boolean; period: 'all' | Peak }
+export type Options = { hideZero?: boolean; splitDiagram: boolean; splitTable: boolean; period: 'all' | Peak }
 export type Item = Config & {
   id: string
   filename: string
@@ -126,7 +128,7 @@ export const readable = (item?: Item): item is Item => !!item?.sheets?.length
 export function configFrom(item?: Item): Config {
   if (!readable(item)) return initialConfig
   const { setup, scheme, site, mapping, pce, windows, reviewed } = item
-  return { setup, scheme, site, mapping, pce, windows, reviewed }
+  return { setup, scheme, site, mapping, pce, windows, reviewed, vehicleClasses:item.vehicleClasses }
 }
 export const attention = (item: Item) =>
   Boolean(item.warnings?.length || item.qc?.some(q => q.severity && q.severity.toLowerCase() !== 'info'))
@@ -134,12 +136,13 @@ export const validItem = (item: Item) => !item.excluded && readable(item)
 export const clean = (item: Item) => validItem(item) && item.analyzed &&
   !item.confirmed && !item.error && !attention(item) && !item.issues?.length
 export const normalizedOptions = (opt?: Partial<Options>) => ({
+  hideZero: opt?.hideZero ?? false,
   splitDiagram: opt?.splitDiagram ?? true,
   splitTable: opt?.splitTable ?? true,
   period: opt?.period ?? 'all',
 })
 export const optionsMatch = (a: Options, b?: Options) =>
-  !!b && a.splitDiagram === b.splitDiagram && a.splitTable === b.splitTable && a.period === b.period
+  !!b && !!a.hideZero === !!b.hideZero && a.splitDiagram === b.splitDiagram && a.splitTable === b.splitTable && a.period === b.period
 export const zipMatches = (state: Workspace, options: Options, mode: ZipMode) =>
   !!state.zip && state.zipMode===mode && optionsMatch(options,state.zipOptions)
 export function packageStatus(items: Item[]) {
